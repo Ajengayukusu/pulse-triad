@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pulse Triad — 90 Seconds. Three Skills. One Grade.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="arena"></canvas>
+  <header id="rail">
+    <div class="brand">
+      <svg id="triadRing" width="44" height="44" viewBox="0 0 44 44" aria-label="Triad Ring">
+        <circle cx="22" cy="22" r="18" fill="none" stroke="#D7E7F2" stroke-width="6"/>
+        <circle id="segFlick" cx="22" cy="22" r="18" fill="none" stroke="#1B7FE0" stroke-width="6" stroke-dasharray="37.7 113.1" transform="rotate(-90 22 22)" stroke-dashoffset="113.1"/>
+        <circle id="segReact" cx="22" cy="22" r="18" fill="none" stroke="#FF7A1A" stroke-width="6" stroke-dasharray="37.7 113.1" transform="rotate(30 22 22)" stroke-dashoffset="113.1"/>
+        <circle id="segTrack" cx="22" cy="22" r="18" fill="none" stroke="#00A88F" stroke-width="6" stroke-dasharray="37.7 113.1" transform="rotate(150 22 22)" stroke-dashoffset="113.1"/>
+      </svg>
+      <span class="brand-name">PULSE TRIAD</span>
+    </div>
+    <div id="trialLabel">ATTRACT</div>
+    <div id="timebarWrap"><div id="timebar"></div></div>
+    <div id="liveScore">000</div>
+    <button id="muteBtn" type="button" aria-label="Toggle sound">SOUND ON</button>
+  </header>
+  <aside id="profileRail" aria-label="Skill profile">
+    <div class="chip" id="chipFlick"><span>FLICK</span><strong>—</strong></div>
+    <div class="chip" id="chipReact"><span>REACT</span><strong>—</strong></div>
+    <div class="chip" id="chipTrack"><span>TRACK</span><strong>—</strong></div>
+  </aside>
+
+  <section id="attract" class="overlay">
+    <h1>PULSE<br/>TRIAD</h1>
+    <p class="tagline">90 seconds. Three skills. One grade.</p>
+    <p class="trials-line">FLICK &middot; REACT &middot; TRACK</p>
+    <button id="startBtn" type="button">CLICK TO PLAY</button>
+    <div class="attract-entries">
+      <button id="practiceBtn" type="button">PRACTICE</button>
+      <button id="settingsBtn" type="button">SETTINGS</button>
+    </div>
+    <div id="top3"></div>
+  </section>
+
+  <section id="practicePicker" class="overlay hidden dim">
+    <div class="panel">
+      <h2>PRACTICE</h2>
+      <p class="panel-sub">One trial. No leaderboard, no pressure.</p>
+      <div class="panel-row">
+        <button type="button" class="practice-choice" data-trial="FLICK">FLICK</button>
+        <button type="button" class="practice-choice" data-trial="REACT">REACT</button>
+        <button type="button" class="practice-choice" data-trial="TRACK">TRACK</button>
+      </div>
+      <button id="practiceClose" type="button" class="btn-ghost">CLOSE</button>
+    </div>
+  </section>
+
+  <section id="practiceResults" class="overlay hidden dim">
+    <div class="panel">
+      <h2 id="practiceTitle">PRACTICE — FLICK</h2>
+      <div id="practiceScore" class="panel-score">000</div>
+      <p id="practiceMetrics" class="panel-sub"></p>
+      <p class="panel-sub">Practice scores are never saved to the leaderboard.</p>
+      <div class="panel-row">
+        <button id="practiceAgain" type="button" class="btn-primary">RUN IT AGAIN</button>
+        <button id="practiceDone" type="button" class="btn-ghost">DONE</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="pauseOverlay" class="overlay hidden dim">
+    <div class="panel">
+      <h2>PAUSED</h2>
+      <p class="panel-sub">The clock is frozen.</p>
+      <div class="panel-row">
+        <button id="resumeBtn" type="button" class="btn-primary">RESUME</button>
+        <button id="quitBtn" type="button" class="btn-ghost">QUIT TO ATTRACT</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="settingsOverlay" class="overlay hidden dim">
+    <div class="panel">
+      <h2>SETTINGS</h2>
+      <div class="panel-row">
+        <span class="setting-label">Reduced motion</span>
+        <button id="reducedMotionBtn" type="button" class="btn-ghost">OFF</button>
+      </div>
+      <div class="panel-row">
+        <span class="setting-label">Sound</span>
+        <button id="soundSettingBtn" type="button" class="btn-ghost">ON</button>
+      </div>
+      <button id="settingsClose" type="button" class="btn-primary">DONE</button>
+    </div>
+  </section>
+
+  <section id="operatorOverlay" class="overlay hidden dim">
+    <div class="panel">
+      <h2>OPERATOR</h2>
+      <div id="opStats" class="op-stats"></div>
+      <div class="panel-col">
+        <button id="opCopyBtn" type="button" class="btn-ghost">COPY RESULTS AS TEXT</button>
+        <div id="opCopyStatus" class="op-copy-status" aria-live="polite"></div>
+        <button id="opClearBtn" type="button" class="btn-ghost">CLEAR TODAY'S LEADERBOARD</button>
+        <button id="opLockBtn" type="button" class="btn-ghost">BOOTH LOCK: OFF</button>
+        <button id="opDisplayBtn" type="button" class="btn-ghost">OPEN LEADERBOARD DISPLAY</button>
+        <button id="opCloseBtn" type="button" class="btn-primary">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="countdown" class="overlay hidden">
+    <div id="countNum">3</div>
+    <div id="countTrial">TRIAL 1 — FLICK</div>
+  </section>
+
+  <section id="interstitial" class="overlay hidden">
+    <div id="interScore" class="stamp">000</div>
+    <div id="interLabel">FLICK COMPLETE</div>
+    <div id="interNext">NEXT — REACT</div>
+  </section>
+
+  <section id="results" class="overlay hidden">
+    <div class="results-card">
+      <div class="final-grade-ring">
+        <div id="finalGrade">—</div>
+      </div>
+      <div id="finalScore">000</div>
+      <div id="finalTitle">Your skill profile</div>
+      <div id="breakdown"></div>
+      <p id="verdict"></p>
+      <p id="rankLine"></p>
+      <div id="saveRow">
+        <label for="initials">INITIALS</label>
+        <input id="initials" maxlength="3" autocomplete="off" placeholder="AAA" />
+        <button id="saveBtn" type="button">SAVE SCORE</button>
+        <button id="skipBtn" type="button">SKIP</button>
+      </div>
+      <div class="results-actions">
+        <button id="runBackBtn" type="button">RUN IT BACK</button>
+        <button id="doneBtn" type="button">DONE</button>
+      </div>
+      <div id="boardMini"></div>
+    </div>
+  </section>
+</div>
+
+<div id="displayRoot" class="hidden">
+  <header class="display-head">
+    <div class="display-brand">PULSE TRIAD</div>
+    <div class="display-title">TODAY'S BOARD</div>
+    <div id="liveDot">● STANDBY</div>
+  </header>
+  <div id="nowPlaying" class="hidden"></div>
+  <main id="displayBoard"></main>
+  <div id="yesterdayLine" class="hidden"></div>
+  <footer class="display-foot">90 seconds. Three skills. One grade.</footer>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

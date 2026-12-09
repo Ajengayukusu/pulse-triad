@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Pulse Triad — cover</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:1920px; height:1080px; overflow:hidden; }
+  body {
+    font-family:'Archivo','DejaVu Sans',sans-serif;
+    background:linear-gradient(180deg,#F7FCFF 0%,#EAF4FB 55%,#DCEFFA 100%);
+    color:#12212E; position:relative;
+  }
+  .rings { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); opacity:.5; }
+  .target { position:absolute; }
+  .ring-wrap { position:absolute; left:50%; top:44%; transform:translate(-50%,-50%); width:660px; height:660px; }
+  .glyph { position:absolute; width:150px; height:150px; }
+  h1 {
+    position:absolute; left:0; right:0; top:770px; text-align:center;
+    font-size:172px; font-weight:800; letter-spacing:.05em; line-height:.95;
+    text-shadow:8px 8px 0 #BFE0F5;
+  }
+  .tagline {
+    position:absolute; left:0; right:0; top:972px; text-align:center;
+    font-family:'Inter','DejaVu Sans',sans-serif; font-size:37px; font-weight:700; letter-spacing:.34em;
+  }
+  .trials {
+    position:absolute; left:0; right:0; top:60px; text-align:center;
+    font-size:30px; font-weight:800; letter-spacing:.4em;
+  }
+  .trials .f { color:#1B7FE0; } .trials .r { color:#FF7A1A; } .trials .t { color:#00A88F; }
+  .trials .dot { color:#12212E; }
+</style>
+</head>
+<body>
+  <svg class="rings" width="1500" height="1500" viewBox="0 0 1500 1500">
+    <circle cx="750" cy="750" r="420" fill="none" stroke="rgba(27,127,224,0.10)" stroke-width="3"/>
+    <circle cx="750" cy="750" r="560" fill="none" stroke="rgba(27,127,224,0.08)" stroke-width="3"/>
+    <circle cx="750" cy="750" r="700" fill="none" stroke="rgba(27,127,224,0.06)" stroke-width="3"/>
+  </svg>
+
+  <!-- decorative targets at the edges -->
+  <svg class="target" style="left:110px; top:150px;" width="130" height="130" viewBox="0 0 130 130">
+    <circle cx="65" cy="65" r="58" fill="#1B7FE0" stroke="#12212E" stroke-width="6"/>
+    <circle cx="65" cy="65" r="32" fill="#fff" stroke="#12212E" stroke-width="5"/>
+    <circle cx="65" cy="65" r="13" fill="#1B7FE0"/>
+  </svg>
+  <svg class="target" style="right:120px; top:170px;" width="120" height="120" viewBox="0 0 120 120">
+    <rect x="14" y="14" width="92" height="92" fill="#fff" stroke="#12212E" stroke-width="6"/>
+    <path d="M14 106 L106 14 M14 60 L60 14 M60 106 L106 60" stroke="#E5484D" stroke-width="9"/>
+    <text x="60" y="76" text-anchor="middle" font-size="42" font-weight="800" fill="#12212E">✕</text>
+  </svg>
+  <svg class="target" style="left:170px; bottom:120px;" width="110" height="110" viewBox="0 0 110 110">
+    <circle cx="55" cy="55" r="48" fill="none" stroke="#00A88F" stroke-width="7"/>
+    <circle cx="55" cy="55" r="30" fill="#00A88F" stroke="#12212E" stroke-width="5"/>
+  </svg>
+  <svg class="target" style="right:180px; bottom:110px;" width="110" height="110" viewBox="0 0 110 110">
+    <path d="M55 7 L103 55 L55 103 L7 55 Z" fill="#FF7A1A" stroke="#12212E" stroke-width="6"/>
+    <circle cx="55" cy="55" r="15" fill="#fff"/>
+  </svg>
+
+  <div class="trials"><span class="f">FLICK</span><span class="dot"> · </span><span class="r">REACT</span><span class="dot"> · </span><span class="t">TRACK</span></div>
+
+  <!-- the Triad Ring closing, with the three trial glyphs inside -->
+  <div class="ring-wrap">
+    <svg width="660" height="660" viewBox="0 0 660 660">
+      <circle cx="330" cy="330" r="302" fill="#FFFFFF" stroke="#12212E" stroke-width="10"/>
+      <circle cx="330" cy="330" r="252" fill="none" stroke="#D7E7F2" stroke-width="46"/>
+      <circle cx="330" cy="330" r="252" fill="none" stroke="#1B7FE0" stroke-width="46"
+              stroke-dasharray="498 1584" transform="rotate(-90 330 330)"/>
+      <circle cx="330" cy="330" r="252" fill="none" stroke="#FF7A1A" stroke-width="46"
+              stroke-dasharray="498 1584" transform="rotate(30 330 330)"/>
+      <circle cx="330" cy="330" r="252" fill="none" stroke="#00A88F" stroke-width="46"
+              stroke-dasharray="498 1584" transform="rotate(150 330 330)"/>
+    </svg>
+    <svg class="glyph" style="left:255px; top:88px;" viewBox="0 0 150 150">
+      <circle cx="75" cy="75" r="66" fill="#1B7FE0" stroke="#12212E" stroke-width="7"/>
+      <circle cx="75" cy="75" r="37" fill="#fff" stroke="#12212E" stroke-width="6"/>
+      <circle cx="75" cy="75" r="15" fill="#1B7FE0"/>
+    </svg>
+    <svg class="glyph" style="left:96px; top:330px;" viewBox="0 0 150 150">
+      <path d="M75 10 L140 75 L75 140 L10 75 Z" fill="#FF7A1A" stroke="#12212E" stroke-width="7"/>
+      <circle cx="75" cy="75" r="17" fill="#fff"/>
+    </svg>
+    <svg class="glyph" style="left:414px; top:330px;" viewBox="0 0 150 150">
+      <circle cx="75" cy="75" r="64" fill="none" stroke="#00A88F" stroke-width="9"/>
+      <circle cx="75" cy="75" r="38" fill="#00A88F" stroke="#12212E" stroke-width="6"/>
+    </svg>
+  </div>
+
+  <h1>PULSE TRIAD</h1>
+  <div class="tagline">90 SECONDS · THREE SKILLS · ONE GRADE</div>
+</body>
+</html>

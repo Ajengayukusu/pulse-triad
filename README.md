@@ -1,0 +1,93 @@
+# Pulse Triad
+
+![Pulse Triad cover](cover.png)
+
+**Live demo: https://ajengayukusu.github.io/pulse-triad/** — open `#/display` on the same page for the second-monitor leaderboard view.
+
+A 90-second booth mini game for the Cloud9 x JetBrains: Sky's The Limit Hackathon 2026, Category 3 (Event Mini Game).
+
+Ninety seconds. Three skills. One grade. Pulse Triad tests the three skills every FPS player actually uses — flick aim, reaction, and tracking — in three 30-second trials, then hands the player a graded skill profile and a spot on a local, offline leaderboard.
+
+Built with JetBrains WebStorm (the `.idea` project folder is committed), TypeScript, HTML5 Canvas and Vite. All sound is synthesized live with the Web Audio API — there are no audio files.
+
+## Run it
+
+```bash
+npm install
+npm run dev      # development server (WebStorm run configuration: "dev (Vite)")
+npm run build    # production build into dist/
+npm run preview  # serve the production build
+```
+
+Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Gameplay is mouse-only. Sound can be toggled with the SOUND ON/OFF button in the top rail.
+
+**Pause:** Esc or P during a trial freezes the clock (resume / quit overlay). A session left paused for 10 seconds quits to attract on its own.
+
+**Practice:** the PRACTICE entry on the attract screen runs any single trial (FLICK / REACT / TRACK). Practice never writes to the leaderboard and never touches your personal best; its results screen shows that trial's score only.
+
+**Settings:** the SETTINGS entry on the attract screen toggles reduced motion and sound. Reduced motion is also switched on automatically when the browser reports `prefers-reduced-motion`; it disables the attract ghost animation, the TRACK trail, and non-essential transitions. Gameplay timing is unchanged.
+
+**Idle auto-reset:** any non-attract screen left idle for 60 seconds returns to attract with a clean reset. On the results screen, the initials entry auto-skips after 15 seconds idle (score not saved) and the screen returns to attract after 30 seconds idle.
+
+## Leaderboard display (second monitor)
+
+Open `#/display` in a second tab of the same browser and drag it to the second monitor. It shows today's top 10 in large type, a LIVE indicator while the game tab is open, and a NOW PLAYING strip during a session. Under the board it shows a **YESTERDAY'S TOP 3** line: when a new day starts, the previous day's top 3 is archived automatically (written once, at the midnight rollover) and today's board starts empty. When the game tab saves a score, the display updates on its own — no reload, no network. Sync uses BroadcastChannel with a localStorage `storage`-event fallback, so it works fully offline on one machine. Entries whose composite does not recompute from their per-trial scores are not shown.
+
+## Operator view
+
+Press **Shift+O** anywhere (password-free, Esc or Shift+O closes it). It shows sessions started today, scores saved today, leaderboard size, and the current state, with buttons to copy today's results as plain text (for posting scores at day end), clear today's leaderboard (two-step confirm), toggle booth lock (hides the Practice and Settings entries on the attract screen), and open the leaderboard display.
+
+Testing aid: appending `?debug=1` to the URL shortens every timed segment (countdown, trials, interstitials) so the full loop can be exercised in seconds. Debug mode is for testing only and is never used for real scores at an event.
+
+## How a session works
+
+1. **Attract** — the game plays itself with a ghost cursor. One click starts.
+2. **Countdown** — 3 seconds.
+3. **FLICK (30 s)** — click circular targets as they spawn. Targets shrink from 64 px to 44 px across the trial; in the final quarter, two targets are live at once.
+4. **REACT (30 s)** — wait during the hold state, click the orange ringed diamond the instant it appears. Clicking early, or clicking a striped decoy square, is a fault. Reaction is timed from the rendered signal frame; reactions under 80 ms count as faults.
+5. **TRACK (30 s)** — keep the cursor inside the moving double-ring orb. No clicking.
+6. **Results** — per-trial scores, grades, a weakest-skill verdict, and an optional 3-letter initials entry (skippable) that saves the score to today's local leaderboard. **RUN IT BACK** starts a new session; **DONE** returns to attract with a full clean reset.
+
+Play time is exactly 90 seconds (3 x 30 s), enforced by a hard session timer in the session state machine.
+
+## Scoring (transparent, fixed thresholds)
+
+Each trial scores 0–333; the composite is 0–999.
+
+| Trial | Formula |
+|---|---|
+| FLICK | 50% hits (capped at 20) + 30% accuracy + 20% speed (average time-to-hit, 650 ms = 0, 250 ms = full) |
+| REACT | Speed from median reaction time (480 ms = 0, 190 ms = full), minus 7% of the scale per fault |
+| TRACK | 80% time-on-target % + 20% smoothness (1.35 − cursor path length ÷ orb path length, clamped) |
+
+**Difficulty tuning (Phase 3, from `scripts/tuning.py` profile data).** Full-length sessions were played by two programmatic profiles — an average player (~340 ms reactions, loose tracking) and a strong player (~195 ms reactions, tight tracking). Before tuning, the average profile scored 402–407 (grade D) and even the strong profile's TRACK capped at 165/333 (C): the REACT zero point graded a normal 340 ms median as D, the TRACK smoothness baseline (1.15) measured ~0.1 even for near-perfect tracking because frame-sampled cursor paths run ~1.07× the orb path, and the orb speed ramp (+60%) held a 20 ms-lag tracker to 60% on-target. Three constants changed, nothing else: REACT zero point 450 → 480 ms (scale 270 → 290 ms), TRACK smoothness baseline 1.15 → 1.35, orb speed ramp +60% → +45%. After tuning: average profile 450 (grade C — FLICK B, REACT C, TRACK D) in its clean run, strong profile 841–846 (grade A — FLICK S, REACT S, TRACK C with smoothness now measuring 0.27–0.30). TRACK's A/S bands are deliberately left for elite human tracking: the tuning bot samples the orb at ~20 ms intervals and is not the ceiling of human play, so softening TRACK further on bot data alone would overfit. The tuning runs are reproducible with `scripts/tuning.py`.
+
+Grades per trial (and for the composite, scaled): S ≥ 90%, A ≥ 75%, B ≥ 60%, C ≥ 45%, D below 45% of the trial maximum.
+
+Raw metrics shown on the results screen: FLICK hits / accuracy / average time-to-hit; REACT median ms / faults; TRACK time-on-target % / smoothness.
+
+## Tooling (JetBrains)
+
+Pulse Triad is developed as a **JetBrains WebStorm** project, and the evidence is in the repo rather than in a claim:
+
+- The committed `.idea/` folder defines the WebStorm project: `pulse-triad.iml` (a `WEB_MODULE` with `node_modules` and `dist` excluded), `misc.xml` (JavaScript language level ES2020), and `workspace.xml` with the two npm run configurations used during development — **"dev (Vite)"** and **"build (Vite)"**. Open the repo in WebStorm and both are ready to run.
+- The build gate is WebStorm-friendly and strict: `npm run build` runs the TypeScript compiler with `"strict": true` before the Vite production build, so a type error fails the build.
+- The codebase is organised for IDE navigation and safe refactoring: scoring is isolated in one pure module (`src/scoring.ts`) shared by the game and the leaderboard display, all persistence lives in `src/store.ts`, and the session flow is a single state machine in `src/main.ts`.
+- Verification is scripted and repeatable: `scripts/soak.py` (100-session soak test), `scripts/tuning.py` (difficulty profiles), and `scripts/make_cover.py` (cover image) all drive the built game with Playwright and read results back from the page and localStorage.
+- The full workflow story, including the JetBrains AI tooling sessions, is documented in `AI_SHOWCASE.md`.
+
+## Data
+
+Scores are stored only in the browser's localStorage (`pulsetriad.v1.*` keys): today's top 10, yesterday's top 3 archive, a personal best, settings (sound, reduced motion, booth lock), and operator stats (sessions / scores saved today). Nothing is sent anywhere.
+
+## Project layout
+
+- `src/main.ts` — session state machine, arena rendering, the three trials, booth flow, pause, idle auto-reset, practice, operator view
+- `src/scoring.ts` — shared scoring, grades, titles, weakest-skill verdict (pure functions)
+- `src/store.ts` — localStorage leaderboard, yesterday's top 3 archive (midnight rollover), personal best, operator stats
+- `scripts/` — Playwright QA and asset scripts: `soak.py` (100-session soak), `tuning.py` (difficulty profiles), `make_cover.py` + `cover.html` (cover image)
+- `src/audio.ts` — WebAudio synth (hit, fault, countdown, signal, results sting)
+- `src/settings.ts` — persisted settings and reduced-motion resolution
+- `src/sync.ts` — BroadcastChannel + storage-event sync between the game and display tabs
+- `src/display.ts` — the `#/display` second-monitor leaderboard view
+- `.idea/` — WebStorm project and run configurations
