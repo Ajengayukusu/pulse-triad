@@ -2,9 +2,10 @@
 
 *Draft for the "Best AI-Powered Workflow Story" bonus prize, Cloud9 x JetBrains:
 Sky's The Limit Hackathon 2026. This document is written honestly: it only
-describes tooling use that has actually happened so far, and it marks clearly
-where notes from a real Junie / JetBrains Air session still have to be added
-before submission.*
+describes tooling use that has actually happened, and it marks clearly the one
+part that is still pending — a Junie / JetBrains Air agent session, which is
+waiting on a JetBrains Account sign-in (see that section below). The WebStorm
+section is complete and backed by a real session run on 10 Dec 2026.*
 
 ## The build in one paragraph
 
@@ -30,6 +31,47 @@ with the same run configurations used during development.
 - TypeScript runs with `"strict": true`; the production build fails on any
   type error, and every QA phase in this project started from a green
   `npm run build`.
+
+### Opened and indexed in a real WebStorm session (10 Dec 2026)
+
+On 10 Dec 2026 the project was opened for the first time in an actual
+WebStorm IDE: the official WebStorm 2026.3.1 Linux build (downloaded from
+jetbrains.com, SHA-256 verified against JetBrains' published checksum) was
+installed in a Linux VM and run under a virtual display. The IDE's own log
+(`idea.log`) records the project being added to the open-projects list and a
+full indexing pass on project open ("Started scanning for indexing of
+[project]. Reason: On project open" … "Finished for project. Unindexed files
+update took 18516ms"). The committed run configurations were picked up
+exactly as committed: the toolbar offered **"build (Vite)"** straight from
+`.idea/workspace.xml`, and the Git integration recognised the repository's
+`main` branch.
+
+That first real open earned its keep immediately: the project tree showed
+the *parent* folder of the game as the content root. The hand-written
+`.idea/pulse-triad.iml` had declared its content root as
+`file://$MODULE_DIR$/..`, one directory too high, with the `node_modules`
+and `dist` excludes pointing at the same wrong level. Nobody had ever
+opened the skeleton `.idea` in the IDE, so the error had never been
+visible. The module file was fixed to `file://$MODULE_DIR$` (with the
+excludes under it), WebStorm was relaunched, and the tree then showed the
+game project itself — `src`, `scripts`, `index.html`, `AI_SHOWCASE.md` —
+with `dist` and `node_modules` correctly dimmed as excluded, and a fresh
+indexing scan ran on open. The fix is part of this repository's history.
+
+One boundary, stated plainly: WebStorm 2026.3 loads and indexes an
+unactivated project, but it will not edit or run anything until the license
+is activated — closing the activation window raises a "Confirm Exit" dialog
+saying "Activate your license to continue using WebStorm." Activation was
+**not** completed in this session: it requires signing in with the
+JetBrains Account that holds the All Products Pack subscription (redeemed
+into Ajeng's account on 10 Dec 2026), and that sign-in is the developer's
+own step. The IDE's "Free — Non-commercial use" mode was deliberately not
+used as a shortcut: the developer holds a paid license, and this entry
+competes for cash prizes. The in-IDE build run is therefore the one
+WebStorm action still pending, and it is pending on that sign-in, not on
+the project: the same `npm run build` the run configuration wraps is green
+from the command line (strict `tsc` + Vite, run again after the `.iml`
+fix, producing byte-identical asset hashes to the published demo).
 
 ### How the game was structured
 
@@ -79,20 +121,49 @@ and a `window.__PULSE__` QA handle exposes the state machine for tests.
   programmatic average and strong player profiles to confirm the grades
   land where the design says they should.
 
-## Junie / JetBrains Air — TO BE COMPLETED FROM A REAL SESSION
+## Junie / JetBrains Air — installed and verified present; agent session pending one sign-in
 
-> **PLACEHOLDER — DO NOT SUBMIT AS IS.**
-> No Junie or JetBrains Air session has been run on this project yet, and
-> this section must not claim otherwise. Before submission, Ajeng will run
-> at least one real, bounded Junie task and one real Air multi-file session
-> on this codebase, and the notes below will be replaced with what actually
-> happened: the task given, what the tool produced, what was accepted,
-> what was rejected and why, and the test result that proved the outcome.
->
-> Planned candidate tasks (to be replaced by the real log):
-> - [ ] Junie: ______________________________________________
+> **STATUS MARKER — the session log at the end of this section is still
+> PENDING and must not be submitted as a completed Junie/Air story.**
+> Everything above the checklist is verified fact as of 10 Dec 2026; no
+> Junie or Air *agent task* has run on this project yet, and this section
+> does not claim otherwise.
+
+What was actually done on 10 Dec 2026:
+
+- **Junie CLI is installed and runs.** The official `@jetbrains/junie`
+  package was installed from JetBrains' npm channel; `junie --version`
+  reports "Junie version: 26.9.7". It was pointed at this project with a
+  read-only task ("list the TypeScript files in src and describe each; do
+  not modify any files") and stopped before doing anything, with this
+  exact answer: *"Cannot find authorization. Please authenticate before
+  running Junie."* Junie offers three authentications: an API key
+  generated at junie.jetbrains.com/cli after signing in with a JetBrains
+  Account, the same key via the `JUNIE_API_KEY` environment variable, or
+  a bring-your-own-key provider key. The first two are tied to the
+  developer's JetBrains Account (the one holding her AI Ultimate
+  subscription), so generating that key is the developer's own sign-in
+  step and was not done on her behalf.
+- **JetBrains Air is present inside the IDE that ran this project.**
+  WebStorm 2026.3.1 bundles the Air plugin: the IDE log's bundled-plugin
+  list includes "Air (com.intellij.air, 263.8311.213-linux-x86_64)", the
+  toolbar carries Air's "New Session" entry, and the IDE itself surfaced
+  an Air notification ("Disable Air plugin…") during the session. Air is
+  the layer that runs and supervises agents (Junie among them) inside
+  the IDE — and it needs the same JetBrains Account sign-in before an
+  agent session can start, so no Air session has been run yet either.
+  (A standalone Air desktop app was not used; the in-IDE Air in the
+  WebStorm build above is the path this project will take.)
+
+The single step that unblocks both: Ajeng signs in to her JetBrains
+Account once — "Log In to JetBrains Account" in WebStorm's activation
+panel, and generating a Junie API key at junie.jetbrains.com/cli — after
+which the bounded session below can run and be logged here for real.
+
+> Session log (to be filled from the real session, then this marker comes off):
+> - [ ] Junie task given: ______________________________________________
 > - [ ] Junie outcome (accepted / edited / rejected + reason): __________
-> - [ ] Air multi-file session: ______________________________________
+> - [ ] Air session: ___________________________________________________
 > - [ ] Air outcome (files touched, diff review result): ________________
 
 ## What AI did not do
