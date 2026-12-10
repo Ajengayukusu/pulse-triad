@@ -157,6 +157,20 @@ What was actually done on 10 Dec 2026, in order:
   the model provider is the blocker; the account, license, credits, and
   session setup all verified working. `git status` after the session
   shows no source changes from Junie, and `npm run build` still passes.
+- **Re-activation and a second session attempt, late on 10 Dec 2026.**
+  After VM resets wiped the IDE sign-in, WebStorm was re-activated
+  (Continue with Google sign-in, All Products Pack selected and
+  activated; Manage Licenses again shows WebStorm issued to the
+  developer, active until 9 Feb 2027) with the IDE configuration
+  persisted in the workspace so the activation survives resets. A new
+  Air session was started, Junie was installed via "Accept and Install",
+  JetBrains AI Ultimate was selected as the provider workspace, and the
+  same bounded `src/scoring.ts` task was given again. It was attempted
+  with three different models (GPT-6.1 Terra, Claude Sonnet 5.5, and
+  Gemini 4 Carbon); the GPT attempt hung on a pending network approval
+  and was interrupted, and the Claude and Gemini attempts ended with
+  the same model-provider network error / indefinite wait. No files
+  were changed by Junie in this session either.
 
 > Session log (to be filled from a completed session, then this marker
 > comes off):
