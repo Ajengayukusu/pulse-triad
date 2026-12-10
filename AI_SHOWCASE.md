@@ -3,9 +3,10 @@
 *Draft for the "Best AI-Powered Workflow Story" bonus prize, Cloud9 x JetBrains:
 Sky's The Limit Hackathon 2026. This document is written honestly: it only
 describes tooling use that has actually happened, and it marks clearly the one
-part that is still pending — a Junie / JetBrains Air agent session, which is
-waiting on a JetBrains Account sign-in (see that section below). The WebStorm
-section is complete and backed by a real session run on 10 Dec 2026.*
+part that is still pending — a completed Junie / JetBrains Air agent task:
+the session was started on 10 Dec 2026 after activation, but Junie's model
+provider was unreachable from the build VM (see that section below). The
+WebStorm section is complete and backed by real sessions run on 10 Dec 2026.*
 
 ## The build in one paragraph
 
@@ -121,50 +122,52 @@ and a `window.__PULSE__` QA handle exposes the state machine for tests.
   programmatic average and strong player profiles to confirm the grades
   land where the design says they should.
 
-## Junie / JetBrains Air — installed and verified present; agent session pending one sign-in
+## Junie / JetBrains Air — session started 10 Dec 2026; model provider unreachable from the build VM
 
-> **STATUS MARKER — the session log at the end of this section is still
-> PENDING and must not be submitted as a completed Junie/Air story.**
-> Everything above the checklist is verified fact as of 10 Dec 2026; no
-> Junie or Air *agent task* has run on this project yet, and this section
-> does not claim otherwise.
+> **STATUS MARKER — a Junie task inside a JetBrains Air session was started
+> for real on 10 Dec 2026, but it did not complete: Junie repeatedly
+> reported "A network error interrupted the request to the model provider."
+> No files were changed by Junie. This section must not be submitted as a
+> completed Junie/Air story until a task actually finishes.**
 
-What was actually done on 10 Dec 2026:
+What was actually done on 10 Dec 2026, in order:
 
 - **Junie CLI is installed and runs.** The official `@jetbrains/junie`
   package was installed from JetBrains' npm channel; `junie --version`
-  reports "Junie version: 26.9.7". It was pointed at this project with a
-  read-only task ("list the TypeScript files in src and describe each; do
-  not modify any files") and stopped before doing anything, with this
-  exact answer: *"Cannot find authorization. Please authenticate before
-  running Junie."* Junie offers three authentications: an API key
-  generated at junie.jetbrains.com/cli after signing in with a JetBrains
-  Account, the same key via the `JUNIE_API_KEY` environment variable, or
-  a bring-your-own-key provider key. The first two are tied to the
-  developer's JetBrains Account (the one holding her AI Ultimate
-  subscription), so generating that key is the developer's own sign-in
-  step and was not done on her behalf.
-- **JetBrains Air is present inside the IDE that ran this project.**
-  WebStorm 2026.3.1 bundles the Air plugin: the IDE log's bundled-plugin
-  list includes "Air (com.intellij.air, 263.8311.213-linux-x86_64)", the
-  toolbar carries Air's "New Session" entry, and the IDE itself surfaced
-  an Air notification ("Disable Air plugin…") during the session. Air is
-  the layer that runs and supervises agents (Junie among them) inside
-  the IDE — and it needs the same JetBrains Account sign-in before an
-  agent session can start, so no Air session has been run yet either.
-  (A standalone Air desktop app was not used; the in-IDE Air in the
-  WebStorm build above is the path this project will take.)
+  reports "Junie version: 26.9.7". Pointed at this project with a
+  read-only task, it stopped with: *"Cannot find authorization. Please
+  authenticate before running Junie."*
+- **WebStorm was activated** with the developer's All Products Pack
+  subscription (JetBrains Account sign-in via Continue with Google,
+  Toolbox agreement accepted; Manage Licenses shows WebStorm issued to
+  the developer, active until 9 Feb 2027). The committed "build (Vite)"
+  run configuration was run inside the activated IDE successfully.
+- **Junie was installed inside the IDE through JetBrains Air.** From
+  Air's "New Session" / Agents panel, Junie Chat v4231.4.0 was installed
+  (ACP registry download, verified in the IDE log), selected as the
+  session agent, with JetBrains AI chosen as the AI provider under the
+  signed-in JetBrains Account (AI Ultimate subscription).
+- **A bounded task was given in that Air session:** review
+  `src/scoring.ts` for edge cases and apply exactly one small, safe
+  improvement, without changing scoring behavior or thresholds and
+  without modifying any other file, then summarize the change. The task
+  was retried three more times in the same session. Every attempt ended
+  with Junie's own message: *"A network error interrupted the request
+  to the model provider. Try again."* The build VM's network path to
+  the model provider is the blocker; the account, license, credits, and
+  session setup all verified working. `git status` after the session
+  shows no source changes from Junie, and `npm run build` still passes.
 
-The single step that unblocks both: Ajeng signs in to her JetBrains
-Account once — "Log In to JetBrains Account" in WebStorm's activation
-panel, and generating a Junie API key at junie.jetbrains.com/cli — after
-which the bounded session below can run and be logged here for real.
-
-> Session log (to be filled from the real session, then this marker comes off):
-> - [ ] Junie task given: ______________________________________________
-> - [ ] Junie outcome (accepted / edited / rejected + reason): __________
-> - [ ] Air session: ___________________________________________________
-> - [ ] Air outcome (files touched, diff review result): ________________
+> Session log (to be filled from a completed session, then this marker
+> comes off):
+> - [x] Junie task given: review `src/scoring.ts`, one small safe
+>   improvement, no behavior/threshold changes (10 Dec 2026, in Air)
+> - [ ] Junie outcome: BLOCKED — model provider network error on every
+>   attempt; no files changed
+> - [x] Air session: "New Session" in WebStorm, Junie agent, JetBrains
+>   AI provider (10 Dec 2026)
+> - [ ] Air outcome: session infrastructure verified; task completion
+>   still pending a working model-provider route
 
 ## What AI did not do
 
