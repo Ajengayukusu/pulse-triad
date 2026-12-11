@@ -1,12 +1,14 @@
 # AI Showcase — How Pulse Triad Was Built with JetBrains Tooling
 
-*Draft for the "Best AI-Powered Workflow Story" bonus prize, Cloud9 x JetBrains:
+"Best AI-Powered Workflow Story" bonus entry, Cloud9 x JetBrains:
 Sky's The Limit Hackathon 2026. This document is written honestly: it only
-describes tooling use that has actually happened, and it marks clearly the one
-part that is still pending — a completed Junie / JetBrains Air agent task:
-the session was started on 10 Dec 2026 after activation, but Junie's model
-provider was unreachable from the build VM (see that section below). The
-WebStorm section is complete and backed by real sessions run on 10 Dec 2026.*
+describes tooling use that has actually happened. The WebStorm workflow is
+complete and backed by real sessions. The one part still outstanding is a
+completed Junie / JetBrains Air agent task: sessions were started on
+10 Dec 2026 after activation, but Junie's model provider was unreachable
+from the build VM on every attempt (full log below), and a 12 Dec 2026
+Junie CLI retry stopped at the CLI authorization step. No Junie completion
+is claimed anywhere in this document.
 
 ## The build in one paragraph
 
@@ -182,6 +184,24 @@ What was actually done on 10 Dec 2026, in order:
 >   AI provider (10 Dec 2026)
 > - [ ] Air outcome: session infrastructure verified; task completion
 >   still pending a working model-provider route
+
+## Verification workflow (12 Dec 2026 upgrade)
+
+After a championship audit against the published Category 3 field, the
+project gained the verification layer its rivals already had:
+
+- **59 Vitest unit tests, all passing** (`npm test`): scoring boundaries
+  (per-trial 0-333, composite 0-999 cap, grade thresholds), the session
+  state machine extracted into `src/session.ts`, the practice-mode
+  zero-write contract, leaderboard top-10 and duplicate-session guard,
+  daily rollover with the Yesterday's Top 3 archive, and settings
+  persistence.
+- **Take-home result card**: the results screen renders a shareable PNG
+  (composite, grade, per-trial breakdown, date) with a QR code back to the
+  demo, generated entirely on-device with the QR library bundled into the
+  build — no network, booth-offline safe. Verified end to end in a
+  scripted browser session (download captured, card inspected visually,
+  zero page errors), then deployed to the live demo.
 
 ## What AI did not do
 
