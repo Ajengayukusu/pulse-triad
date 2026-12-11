@@ -4,6 +4,8 @@
 
 **Live demo: https://ajengayukusu.github.io/pulse-triad/** — open `#/display` on the same page for the second-monitor leaderboard view.
 
+**Demo video (2:40): https://youtu.be/YQGGSoAx9dg**
+
 A 90-second booth mini game for the Cloud9 x JetBrains: Sky's The Limit Hackathon 2026, Category 3 (Event Mini Game).
 
 Ninety seconds. Three skills. One grade. Pulse Triad tests the three skills every FPS player actually uses — flick aim, reaction, and tracking — in three 30-second trials, then hands the player a graded skill profile and a spot on a local, offline leaderboard.
