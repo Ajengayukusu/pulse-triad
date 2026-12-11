@@ -6,8 +6,10 @@ describes tooling use that has actually happened. The WebStorm workflow is
 complete and backed by real sessions. The one part still outstanding is a
 completed Junie / JetBrains Air agent task: sessions were started on
 10 Dec 2026 after activation, but Junie's model provider was unreachable
-from the build VM on every attempt (full log below), and a 12 Dec 2026
-Junie CLI retry stopped at the CLI authorization step. No Junie completion
+from the build VM on every attempt (full log below). On 12 Dec 2026 the
+Junie CLI route was retried with a real CLI token: authentication
+succeeded, but the task run still failed to reach the model provider
+("Connection failed. Check the network connection"). No Junie completion
 is claimed anywhere in this document.
 
 ## The build in one paragraph
@@ -173,6 +175,17 @@ What was actually done on 10 Dec 2026, in order:
   and was interrupted, and the Claude and Gemini attempts ended with
   the same model-provider network error / indefinite wait. No files
   were changed by Junie in this session either.
+
+- **Junie CLI retry with a real token, 12 Dec 2026.** A Junie CLI token
+  was created on the developer's JetBrains account (sign-in via Continue
+  with Google at junie.jetbrains.com) and the CLI authenticated
+  successfully ("Authenticated successfully") — so account, license, and
+  CLI authorization are all verified working. The task run then failed
+  with *"Connection failed. Check the network connection"* /
+  *"Failed to build 'issue.md.junie_standalone'"*, twice, including once
+  with explicit Java proxy system properties set. The conclusion is
+  unchanged: the model-provider route from this VM remains blocked, and
+  no Junie task has completed.
 
 > Session log (to be filled from a completed session, then this marker
 > comes off):
