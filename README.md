@@ -19,6 +19,7 @@ npm install
 npm run dev      # development server (WebStorm run configuration: "dev (Vite)")
 npm run build    # production build into dist/
 npm run preview  # serve the production build
+npm test         # Vitest unit suite (59 tests)
 ```
 
 Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Gameplay is mouse-only. Sound can be toggled with the SOUND ON/OFF button in the top rail.
@@ -30,6 +31,14 @@ Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Game
 **Settings:** the SETTINGS entry on the attract screen toggles reduced motion and sound. Reduced motion is also switched on automatically when the browser reports `prefers-reduced-motion`; it disables the attract ghost animation, the TRACK trail, and non-essential transitions. Gameplay timing is unchanged.
 
 **Idle auto-reset:** any non-attract screen left idle for 60 seconds returns to attract with a clean reset. On the results screen, the initials entry auto-skips after 15 seconds idle (score not saved) and the screen returns to attract after 30 seconds idle.
+
+## Result card (take-home PNG + QR)
+
+The results screen has a **RESULT CARD** button: it renders a shareable PNG card on-device (composite, grade, title, per-trial breakdown with grades, date) with a QR code back to the live demo, then opens the native share sheet where available or downloads the PNG. QR generation is bundled into the build — no network and no external API, so it works at an offline booth.
+
+## Tests
+
+`npm test` runs the Vitest unit suite: **59 tests, all passing**, covering scoring (per-trial 0-333, composite 0-999 cap, grade boundaries, titles, weakest-skill verdict, median), the session state machine (booth trial order, interstitials, practice routing), the practice zero-write contract, leaderboard behavior (top-10 cap, duplicate-session guard, corrupt-storage tolerance, text export), daily rollover with the Yesterday's Top 3 archive (written exactly once, clock-backwards safe), personal best, operator counters, and settings persistence. The pure flow logic lives in `src/session.ts` so it is testable without a DOM.
 
 ## Leaderboard display (second monitor)
 

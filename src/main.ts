@@ -5,6 +5,8 @@ import { Synth } from "./audio";
 import { loadSettings, saveSettings, effectiveReducedMotion, type Settings } from "./settings";
 import { publish } from "./sync";
 import { initDisplay } from "./display";
+import { downloadResultCard } from "./resultcard";
+import { isTimedState, nextAfterTrial, persistsScores, type State, type TrialName, type SessionMode } from "./session";
 
 // ---------- Route: #/display is the second-monitor leaderboard view. ----------
 const IS_DISPLAY = location.hash.replace(/\/+$/, "") === "#/display";
@@ -30,8 +32,6 @@ const INITIALS_MS = DEBUG ? 2500 : 15000;      // results: initials entry auto-s
 const RESULTS_RETURN_MS = DEBUG ? 6000 : 30000; // results: idle -> attract
 const PAUSE_QUIT_MS = DEBUG ? 2500 : 10000;    // paused session auto-quits to attract
 
-type State = "ATTRACT" | "COUNTDOWN" | "FLICK" | "INTER_FLICK" | "REACT" | "INTER_REACT" | "TRACK" | "RESULTS" | "PRACTICE_RESULTS";
-type TrialName = "FLICK" | "REACT" | "TRACK";
 const TRIAL_NAMES = ["FLICK", "REACT", "TRACK"] as const;
 
 const canvas = document.getElementById("arena") as HTMLCanvasElement;
@@ -98,7 +98,7 @@ let flick!: FlickState; let react!: ReactState; let track!: TrackState;
 let scores = { flick: 0, react: 0, track: 0 };
 let savedThisSession = false;
 let initialsSkipped = false;
-let sessionMode: "booth" | "practice" = "booth";
+let sessionMode: SessionMode = "booth";
 let practiceTrial: TrialName = "FLICK";
 let practiceScore = 0;
 let operatorOpen = false;
@@ -212,7 +212,7 @@ function showPracticeResults(): void {
 
 // ---------- Pause (Esc / P during a trial): the adjusted clock freezes. ----------
 function inTrial(): boolean {
-  return ["COUNTDOWN", "FLICK", "INTER_FLICK", "REACT", "INTER_REACT", "TRACK"].includes(state);
+  return isTimedState(state);
 }
 function pauseGame(): void {
   if (paused || !inTrial()) return;
@@ -258,13 +258,13 @@ function finishTrial(now: number): void {
   }
   if (state === "FLICK") {
     scores.flick = scoreFlick(flickMetrics()); setChip("chipFlick", scores.flick);
-    showInter(scores.flick, "FLICK COMPLETE", "NEXT — REACT"); setState("INTER_FLICK", INTER_MS);
+    showInter(scores.flick, "FLICK COMPLETE", "NEXT — REACT"); setState(nextAfterTrial(state, sessionMode), INTER_MS);
   } else if (state === "REACT") {
     scores.react = scoreReact(reactMetrics()); setChip("chipReact", scores.react);
-    showInter(scores.react, "REACT COMPLETE", "NEXT — TRACK"); setState("INTER_REACT", INTER_MS);
+    showInter(scores.react, "REACT COMPLETE", "NEXT — TRACK"); setState(nextAfterTrial(state, sessionMode), INTER_MS);
   } else if (state === "TRACK") {
     scores.track = scoreTrack(trackMetrics()); setChip("chipTrack", scores.track);
-    showResults(); setState("RESULTS");
+    showResults(); setState(nextAfterTrial(state, sessionMode));
   }
   void now;
 }
@@ -308,7 +308,7 @@ function showResults(): void {
   $("verdict").textContent = weakestVerdict(scores.flick, scores.react, scores.track);
   const best = loadBest();
   $("rankLine").textContent = total > best && best > 0 ? "New personal best!" : "";
-  saveBest(total);
+  if (persistsScores(sessionMode)) saveBest(total);
   initialsSkipped = false;
   const input = $("initials") as HTMLInputElement; input.value = ""; input.disabled = false;
   ($("saveBtn") as HTMLButtonElement).disabled = false;
@@ -324,7 +324,7 @@ function renderBoardMini(highlightSession: string | null): void {
   $("boardMini").innerHTML = board.length ? `<strong>Today's Board</strong><table>${board.map((e) => `<tr${e.sessionId === highlightSession ? ' style="background:#FFF3C4;font-weight:700"' : ""}><td>${e.initials}</td><td>${String(e.composite).padStart(3, "0")}</td><td>${e.grade}</td></tr>`).join("")}</table>` : "";
 }
 function saveScore(): void {
-  if (savedThisSession || state !== "RESULTS") return;
+  if (savedThisSession || state !== "RESULTS" || !persistsScores(sessionMode)) return;
   const input = ($("initials") as HTMLInputElement).value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3) || "ACE";
   const total = composite(scores.flick, scores.react, scores.track);
   const { rank } = saveEntry({ initials: input, composite: total, flick: scores.flick, react: scores.react, track: scores.track, grade: gradeFromFraction(total / 999), timestamp: Date.now(), sessionId });
@@ -355,6 +355,15 @@ $("saveBtn").addEventListener("click", () => { markActivity(); saveScore(); });
 $("skipBtn").addEventListener("click", () => { if (state === "RESULTS") resetSession(); });
 $("doneBtn").addEventListener("click", () => { if (state === "RESULTS") resetSession(); });
 $("runBackBtn").addEventListener("click", () => { if (state === "RESULTS") startSession(); });
+$("cardBtn").addEventListener("click", () => {
+  if (state !== "RESULTS") return;
+  const total = composite(scores.flick, scores.react, scores.track);
+  void downloadResultCard({
+    composite: total, grade: gradeFromFraction(total / 999),
+    title: titleFor(scores.flick, scores.react, scores.track),
+    flick: scores.flick, react: scores.react, track: scores.track, date: new Date(),
+  });
+});
 // Practice
 $("practiceBtn").addEventListener("click", (e) => { e.stopPropagation(); markActivity(); if (state === "ATTRACT" && !settings.boothLock) $("practicePicker").classList.remove("hidden"); });
 $("practiceClose").addEventListener("click", () => { $("practicePicker").classList.add("hidden"); });
