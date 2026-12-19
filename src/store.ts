@@ -1,7 +1,7 @@
 
 // Local-only leaderboard storage. Nothing leaves the machine.
 import type { Grade } from "./scoring";
-import type { ChampionPace, PaceSample } from "./pace";
+import type { ChampionPace, GhostSample, PaceSample } from "./pace";
 
 export interface BoardEntry {
   initials: string; composite: number; flick: number; react: number; track: number;
@@ -123,12 +123,33 @@ function cleanSamples(samples: unknown): PaceSample[] {
     .sort((a, b) => a.t - b.t)
     .slice(0, 1000);
 }
+// Ghost cursor samples are cleaned the same defensive way as pace samples:
+// non-finite or malformed entries dropped, time clamped to the 0-90 trial
+// clock, positions clamped to playfield fractions, sorted, and capped
+// (10 Hz over 90 seconds is about 900 samples, so 1200 is headroom).
+// A pace saved before the ghost existed has no ghost field and loads as
+// pace only.
+function cleanGhost(ghost: unknown): GhostSample[] {
+  if (!Array.isArray(ghost)) return [];
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  return ghost
+    .filter((s): s is GhostSample =>
+      typeof s === "object" && s !== null &&
+      Number.isFinite((s as GhostSample).t) &&
+      Number.isFinite((s as GhostSample).x) &&
+      Number.isFinite((s as GhostSample).y))
+    .map((s) => ({ t: Math.max(0, Math.min(90, s.t)), x: clamp01(s.x), y: clamp01(s.y) }))
+    .sort((a, b) => a.t - b.t)
+    .slice(0, 1200);
+}
 export function saveChampionPace(pace: ChampionPace): void {
+  const ghost = cleanGhost(pace.ghost);
   const clean: ChampionPace = {
     date: pace.date,
     initials: pace.initials,
     composite: pace.composite,
     samples: cleanSamples(pace.samples),
+    ...(ghost.length ? { ghost } : {}),
   };
   if (!clean.samples.length) return; // nothing to race: do not store an empty pace
   try { localStorage.setItem(CHAMPION_KEY, JSON.stringify(clean)); } catch { /* storage full/blocked: game continues */ }
@@ -142,9 +163,11 @@ export function loadChampionPace(): LoadedChampionPace | null {
         typeof parsed.composite !== "number" || !Number.isFinite(parsed.composite)) return null;
     const samples = cleanSamples(parsed.samples);
     if (!samples.length) return null;
+    const ghost = cleanGhost(parsed.ghost);
+    const ghostPart = ghost.length ? { ghost } : {};
     const t = today();
-    if (parsed.date === t) return { date: parsed.date, initials: parsed.initials, composite: parsed.composite, samples, isYesterday: false };
-    if (parsed.date === yesterdayOf(t)) return { date: parsed.date, initials: parsed.initials, composite: parsed.composite, samples, isYesterday: true };
+    if (parsed.date === t) return { date: parsed.date, initials: parsed.initials, composite: parsed.composite, samples, ...ghostPart, isYesterday: false };
+    if (parsed.date === yesterdayOf(t)) return { date: parsed.date, initials: parsed.initials, composite: parsed.composite, samples, ...ghostPart, isYesterday: true };
     return null; // stale (older than yesterday) or future-dated: not raced
   } catch { return null; }
 }

@@ -213,6 +213,49 @@ describe("champion pace storage", () => {
       { t: 90, score: 999 },
     ]);
   });
+  it("ghost cursor samples save and load with the pace", () => {
+    saveChampionPace({
+      ...pace("2026-12-12"),
+      ghost: [{ t: 0, x: 0.1, y: 0.2 }, { t: 45, x: 0.5, y: 0.5 }, { t: 90, x: 0.9, y: 0.8 }],
+    });
+    expect(loadChampionPace()?.ghost).toEqual([
+      { t: 0, x: 0.1, y: 0.2 }, { t: 45, x: 0.5, y: 0.5 }, { t: 90, x: 0.9, y: 0.8 },
+    ]);
+  });
+  it("a pace saved without a ghost still loads, pace only", () => {
+    // Shape stored before the ghost existed: no ghost field at all.
+    storage.setItem("pulsetriad.v1.champion.pace", JSON.stringify(pace("2026-12-12")));
+    const loaded = loadChampionPace();
+    expect(loaded?.composite).toBe(812);
+    expect(loaded?.ghost).toBeUndefined();
+  });
+  it("ghost samples are sorted, clamped and junk-filtered on save and load", () => {
+    saveChampionPace({
+      ...pace("2026-12-12"),
+      ghost: [
+        { t: 120, x: 1.7, y: -0.4 },
+        { t: -3, x: 0.25, y: 0.75 },
+        { t: Number.NaN, x: 0.5, y: 0.5 },
+        { t: 10, x: Number.POSITIVE_INFINITY, y: 0.5 },
+      ],
+    });
+    expect(loadChampionPace()?.ghost).toEqual([
+      { t: 0, x: 0.25, y: 0.75 },
+      { t: 90, x: 1, y: 0 },
+    ]);
+    // Corrupt ghost in storage never breaks the pace itself.
+    storage.setItem("pulsetriad.v1.champion.pace", JSON.stringify({
+      ...pace("2026-12-12"), ghost: "not-an-array",
+    }));
+    const loaded = loadChampionPace();
+    expect(loaded?.composite).toBe(812);
+    expect(loaded?.ghost).toBeUndefined();
+  });
+  it("an empty ghost is not stored as a field", () => {
+    saveChampionPace({ ...pace("2026-12-12"), ghost: [] });
+    expect(loadChampionPace()?.ghost).toBeUndefined();
+    expect(storage.snapshot()).not.toContain("ghost");
+  });
 });
 
 describe("board CSV export", () => {

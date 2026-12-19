@@ -12,6 +12,13 @@
 // sampled about 4 times per second against elapsed trial seconds (0-90,
 // nominal trial clock). If the saved score ranks #1, those samples become
 // the champion pace later players race against live.
+//
+// Champion ghost cursor: the same booth session also records the cursor
+// position about 10 times per second, normalized to fractions of the
+// playfield so it replays correctly on any screen size. A saved #1 stores
+// the ghost alongside the pace, and later players racing that champion see
+// a translucent ghost ring retracing the champion's cursor. Practice
+// sessions never record pace or ghost.
 
 export type Rng = () => number;
 
@@ -53,11 +60,23 @@ export interface PaceSample {
   score: number;
 }
 
+export interface GhostSample {
+  // Elapsed trial seconds on the nominal 0-90 trial clock.
+  t: number;
+  // Cursor position as a fraction of the playfield width / height (0-1),
+  // so the ghost replays at the same relative spot on any screen size.
+  x: number;
+  y: number;
+}
+
 export interface ChampionPace {
   date: string; // local calendar day the pace was set, YYYY-MM-DD
   initials: string;
   composite: number;
   samples: PaceSample[];
+  // Champion ghost cursor samples. Optional so paces saved before the
+  // ghost existed still load and race as pace only.
+  ghost?: GhostSample[];
 }
 
 // The champion's estimated score at elapsed trial time `t`, linearly
@@ -96,4 +115,28 @@ export function paceDelta(samples: PaceSample[], t: number, liveScore: number): 
 export function formatPaceDelta(delta: number, initials: string): string {
   if (delta === 0) return `EVEN vs ${initials}`;
   return `${delta > 0 ? "+" : "-"}${Math.abs(delta)} vs ${initials}`;
+}
+
+// ---------- Champion ghost cursor ----------
+
+// The champion cursor position (playfield fractions) at elapsed trial time
+// `t`, linearly interpolated between the surrounding ghost samples. Before
+// the first sample the first position is used, after the last sample the
+// last position. Returns null when there is no ghost to show.
+export function ghostAt(samples: GhostSample[], t: number): { x: number; y: number } | null {
+  if (!samples.length) return null;
+  const sorted = [...samples].sort((a, b) => a.t - b.t);
+  if (t <= sorted[0].t) return { x: sorted[0].x, y: sorted[0].y };
+  const last = sorted[sorted.length - 1];
+  if (t >= last.t) return { x: last.x, y: last.y };
+  for (let i = 1; i < sorted.length; i++) {
+    const hi = sorted[i];
+    if (t <= hi.t) {
+      const lo = sorted[i - 1];
+      if (hi.t === lo.t) return { x: hi.x, y: hi.y };
+      const frac = (t - lo.t) / (hi.t - lo.t);
+      return { x: lo.x + (hi.x - lo.x) * frac, y: lo.y + (hi.y - lo.y) * frac };
+    }
+  }
+  return { x: last.x, y: last.y };
 }

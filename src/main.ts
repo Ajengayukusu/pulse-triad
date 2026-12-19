@@ -1,7 +1,8 @@
 
 import { scoreFlick, scoreReact, scoreTrack, composite, gradeForScore, gradeFromFraction, titleFor, weakestVerdict, median, type FlickMetrics, type ReactMetrics, type TrackMetrics } from "./scoring";
 import { loadBoard, saveEntry, loadBest, saveBest, clearBoard, loadOpStats, countSessionStart, countScoreSaved, ensureRollover, loadArchive, boardAsText, boardAsCsv, todayString, saveChampionPace, loadChampionPace, hasOperatorPin, setOperatorPin, verifyOperatorPin, setTodayOverrideForTest, type LoadedChampionPace } from "./store";
-import { mulberry32, seedFromDateString, paceDelta, formatPaceDelta, type PaceSample, type Rng } from "./pace";
+import { mulberry32, seedFromDateString, paceDelta, formatPaceDelta, ghostAt, type PaceSample, type GhostSample, type Rng } from "./pace";
+import { parseChallengeHash, challengeUrl, challengeVerdict, sanitizeInitials, type Challenge } from "./challenge";
 import { Synth } from "./audio";
 import { loadSettings, saveSettings, effectiveReducedMotion, type Settings } from "./settings";
 import { publish } from "./sync";
@@ -138,6 +139,30 @@ function resetCourseRng(mode: SessionMode): void {
 let champion: LoadedChampionPace | null = null;
 let paceSamples: PaceSample[] = [];
 let lastPaceSampleAt = 0;
+// Champion ghost cursor: this session's own cursor samples (~10/s, booth
+// trials only, normalized to playfield fractions). Stored with the pace
+// when a saved score ranks #1; practice never records them.
+let ghostSamples: GhostSample[] = [];
+let lastGhostSampleAt = 0;
+// Shareable challenge link (#/challenge/AAA-812-2026-12-19-xx): parsed on
+// load and on hash change. The #/display route is matched before mainGame
+// runs, so it stays intact.
+let challenge: Challenge | null = parseChallengeHash(location.hash);
+function renderChallengeBanner(): void {
+  const banner = $("challengeBanner");
+  if (challenge) {
+    banner.textContent = `BEAT ${challenge.initials} ${challenge.composite}`;
+    banner.classList.remove("hidden");
+  } else {
+    banner.textContent = "";
+    banner.classList.add("hidden");
+  }
+}
+window.addEventListener("hashchange", () => {
+  if (location.hash.replace(/\/+$/, "") === "#/display") { location.reload(); return; }
+  challenge = parseChallengeHash(location.hash);
+  renderChallengeBanner();
+});
 
 interface FlickTarget { x: number; y: number; r: number; born: number; }
 interface FlickState { targets: FlickTarget[]; hits: number; shots: number; streak: number; bestStreak: number; hitTimes: number[]; }
@@ -204,6 +229,17 @@ function recordPaceSample(now: number): void {
   if (last && sample.t <= last.t) paceSamples[paceSamples.length - 1] = sample;
   else paceSamples.push(sample);
 }
+function recordGhostSample(now: number): void {
+  if (sessionMode !== "booth") return; // practice never records the ghost
+  if (pointer.x < 0 || pointer.y < 0 || W <= 0 || H <= 0) return;
+  if (ghostSamples.length >= 1000) return; // hard cap, about 10 Hz x 90 s
+  const round4 = (v: number) => Math.round(v * 10000) / 10000;
+  ghostSamples.push({
+    t: Math.round(paceClockSeconds(now) * 100) / 100,
+    x: round4(Math.max(0, Math.min(1, pointer.x / W))),
+    y: round4(Math.max(0, Math.min(1, pointer.y / H))),
+  });
+}
 
 function updateRail(): void {
   const label = $("trialLabel");
@@ -215,7 +251,17 @@ function updateRail(): void {
   // (attract, countdown, practice, or no champion to race yet).
   const chip = $("paceChip");
   const delta = currentPaceDelta(performance.now());
-  if (delta !== null && champion && state !== "RESULTS") {
+  if (challenge && sessionMode === "booth" && ["FLICK", "INTER_FLICK", "REACT", "INTER_REACT", "TRACK"].includes(state)) {
+    // Challenge link: the chip is a finish-line target, live estimate
+    // against the challenge score to beat.
+    const diff = Math.min(999, live) - challenge.composite;
+    chip.textContent = diff === 0
+      ? `EVEN vs ${challenge.initials} ${challenge.composite}`
+      : `${diff > 0 ? "+" : "-"}${Math.abs(diff)} to ${challenge.initials} ${challenge.composite}`;
+    chip.classList.remove("hidden");
+    chip.classList.toggle("ahead", diff > 0);
+    chip.classList.toggle("behind", diff < 0);
+  } else if (delta !== null && champion && state !== "RESULTS") {
     chip.textContent = formatPaceDelta(delta, champion.initials);
     chip.classList.remove("hidden");
     chip.classList.toggle("ahead", delta > 0);
@@ -267,6 +313,7 @@ function resetSession(): void {
   paused = false; pauseAccum = 0;
   attractTarget = pickAttractTarget();
   paceSamples = [];
+  ghostSamples = [];
   hideAllPanels();
   resetChips();
   showOverlay("attract");
@@ -282,6 +329,8 @@ function startSession(): void {
   refreshChampion(); // snapshot the pace being raced this session
   paceSamples = [{ t: 0, score: 0 }];
   lastPaceSampleAt = 0;
+  ghostSamples = [];
+  lastGhostSampleAt = 0;
   sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   scores = { flick: 0, react: 0, track: 0 };
   flick = newFlick(); react = newReact(); track = newTrack();
@@ -301,6 +350,7 @@ function startPractice(trial: TrialName): void {
   sessionMode = "practice";
   resetCourseRng("practice"); // random seed: practice never reveals the ranked course
   paceSamples = []; // practice never records or saves pace
+  ghostSamples = []; // practice never records or saves the ghost either
   practiceTrial = trial;
   sessionId = `practice-${Date.now()}`;
   scores = { flick: 0, react: 0, track: 0 };
@@ -476,6 +526,18 @@ function showResults(): void {
         ? `Behind ${who}'s pace by ${-diff} — run it back.`
         : `Dead even with ${who}'s pace.`;
   }
+  // Challenge link verdict, when this session came from a challenge.
+  const challengeLine = $("challengeResultLine");
+  if (!challenge) challengeLine.textContent = "";
+  else {
+    const verdict = challengeVerdict(total, challenge);
+    challengeLine.textContent = verdict === "beat"
+      ? `Challenge beaten: you beat ${challenge.initials} ${challenge.composite} by ${total - challenge.composite}.`
+      : verdict === "missed"
+        ? `Challenge missed: ${challenge.initials} ${challenge.composite} stands, short by ${challenge.composite - total}.`
+        : `Dead even with ${challenge.initials} ${challenge.composite}: the challenge stands.`;
+  }
+  $("challengeBtn").textContent = "COPY CHALLENGE LINK";
   if (persistsScores(sessionMode)) saveBest(total);
   initialsSkipped = false;
   const input = $("initials") as HTMLInputElement; input.value = ""; input.disabled = false;
@@ -501,7 +563,10 @@ function saveScore(): void {
   // (Only on save, only at rank 1, booth only: saveScore already guards
   // persistsScores, and practice never records samples.)
   if (rank === 1 && paceSamples.length) {
-    saveChampionPace({ date: todayString(), initials: input, composite: total, samples: paceSamples });
+    saveChampionPace({
+      date: todayString(), initials: input, composite: total, samples: paceSamples,
+      ...(ghostSamples.length ? { ghost: ghostSamples } : {}),
+    });
     refreshChampion();
   }
   countScoreSaved();
@@ -530,13 +595,50 @@ $("saveBtn").addEventListener("click", () => { markActivity(); saveScore(); });
 $("skipBtn").addEventListener("click", () => { if (state === "RESULTS") resetSession(); });
 $("doneBtn").addEventListener("click", () => { if (state === "RESULTS") resetSession(); });
 $("runBackBtn").addEventListener("click", () => { if (state === "RESULTS") startSession(); });
+// The challenge this result issues: the initials on the results screen
+// (saved, typed, or the ACE default), today's date, the composite to beat.
+function issuedChallenge(): Challenge {
+  const typed = ($("initials") as HTMLInputElement).value;
+  return {
+    initials: sanitizeInitials(typed),
+    composite: composite(scores.flick, scores.react, scores.track),
+    date: todayString(),
+  };
+}
+let lastChallengeLink = "";
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch { return false; }
+  }
+}
+$("challengeBtn").addEventListener("click", async () => {
+  if (state !== "RESULTS") return;
+  markActivity();
+  lastChallengeLink = challengeUrl(location.href, issuedChallenge());
+  const ok = await copyText(lastChallengeLink);
+  const btn = $("challengeBtn");
+  btn.textContent = ok ? "LINK COPIED \u2713" : "COPY FAILED";
+  window.setTimeout(() => { btn.textContent = "COPY CHALLENGE LINK"; }, 2500);
+});
 $("cardBtn").addEventListener("click", () => {
   if (state !== "RESULTS") return;
   const total = composite(scores.flick, scores.react, scores.track);
+  const issued = issuedChallenge();
+  lastChallengeLink = challengeUrl(location.href, issued);
   void downloadResultCard({
     composite: total, grade: gradeFromFraction(total / 999),
     title: titleFor(scores.flick, scores.react, scores.track),
     flick: scores.flick, react: scores.react, track: scores.track, date: new Date(),
+    url: lastChallengeLink,
+    urlLabel: `Scan to beat ${issued.initials} ${issued.composite}`,
   });
 });
 // Practice
@@ -892,6 +994,46 @@ function drawCrosshair(): void {
   ctx.moveTo(pointer.x, pointer.y + 6); ctx.lineTo(pointer.x, pointer.y + 20);
   ctx.stroke();
 }
+// Champion ghost cursor: a translucent ring with a short trail retracing
+// the champion's cursor at the same elapsed trial time, labelled with
+// their initials. Booth trials only; reduced motion gets a static ring
+// with no trail.
+function drawChampionGhost(now: number): void {
+  if (sessionMode !== "booth" || !champion?.ghost?.length) return;
+  if (!["FLICK", "REACT", "TRACK"].includes(state)) return;
+  const t = paceClockSeconds(now);
+  const pos = ghostAt(champion.ghost, t);
+  if (!pos) return;
+  const gx = pos.x * W, gy = pos.y * H;
+  ctx.save();
+  if (!reducedMotion) {
+    ctx.lineCap = "round";
+    for (let i = 6; i >= 1; i--) {
+      const past = ghostAt(champion.ghost, t - i * 0.15);
+      if (!past) continue;
+      ctx.beginPath();
+      ctx.arc(past.x * W, past.y * H, 16 - i * 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(242,183,5,${0.30 - i * 0.04})`;
+      ctx.fill();
+    }
+  }
+  ctx.beginPath(); ctx.arc(gx, gy, 18, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(242,183,5,0.28)"; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(18,33,46,0.65)"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(gx, gy, 4, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(18,33,46,0.65)"; ctx.fill();
+  // Initials label above the ring.
+  ctx.font = "800 13px Inter, sans-serif"; ctx.textAlign = "center";
+  const label = champion.initials;
+  const labelW = ctx.measureText(label).width + 16;
+  const labelY = Math.max(76, gy - 44);
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.beginPath(); ctx.roundRect(gx - labelW / 2, labelY - 14, labelW, 20, 10); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = "rgba(18,33,46,0.65)"; ctx.stroke();
+  ctx.fillStyle = "rgba(18,33,46,0.85)";
+  ctx.fillText(label, gx, labelY + 1);
+  ctx.restore();
+}
 function render(now: number): void {
   ctx.clearRect(0, 0, W, H);
   // subtle sky rings backdrop
@@ -919,6 +1061,7 @@ function render(now: number): void {
     ctx.beginPath(); ctx.arc(orb.x, orb.y, 58, 0, Math.PI * 2); ctx.strokeStyle = "#00A88F"; ctx.lineWidth = 4; ctx.stroke();
     ctx.beginPath(); ctx.arc(orb.x, orb.y, 40, 0, Math.PI * 2); ctx.fillStyle = "#00A88F"; ctx.fill(); ctx.strokeStyle = "#12212E"; ctx.stroke();
   }
+  drawChampionGhost(now);
   drawCrosshair();
   // time bar
   const timed: State[] = ["COUNTDOWN", "FLICK", "INTER_FLICK", "REACT", "INTER_REACT", "TRACK"];
@@ -992,6 +1135,13 @@ function loop(now: number): void {
       lastPaceSampleAt = now;
       recordPaceSample(now);
     }
+    // Champion ghost cursor sampling, about 10/s during booth trials
+    // (practice never records). Normalized positions, capped in
+    // recordGhostSample.
+    if (sessionMode === "booth" && ["FLICK", "REACT", "TRACK"].includes(state) && now - lastGhostSampleAt >= 100) {
+      lastGhostSampleAt = now;
+      recordGhostSample(now);
+    }
     // Live score to the display view, throttled to ~4/s, trials only.
     // Includes the champion pace delta so Now Playing can show the race.
     if (["FLICK", "REACT", "TRACK"].includes(state) && now - lastLivePublish > 250) {
@@ -1016,6 +1166,7 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 applySettings();
+renderChallengeBanner();
 resetSession();
 requestAnimationFrame(loop);
 
@@ -1037,6 +1188,14 @@ requestAnimationFrame(loop);
   getLastCsvText: () => lastCsvText,
   getChampion: () => champion,
   getPaceSamples: () => paceSamples.map((s) => ({ ...s })),
+  getGhostSamples: () => ghostSamples.map((s) => ({ ...s })),
+  getChampionGhostPos: () => {
+    if (!champion?.ghost?.length) return null;
+    const pos = ghostAt(champion.ghost, paceClockSeconds(performance.now()));
+    return pos ? { x: pos.x * W, y: pos.y * H, fx: pos.x, fy: pos.y } : null;
+  },
+  getChallenge: () => challenge,
+  getLastChallengeLink: () => lastChallengeLink,
   getPaceDelta: () => currentPaceDelta(performance.now()),
   getArchive: () => loadArchive(),
   qaSetToday: (d: string | null) => { setTodayOverrideForTest(d); if (ensureRollover()) { renderTop3(); refreshChampion(); publish("board-updated", {}); } },

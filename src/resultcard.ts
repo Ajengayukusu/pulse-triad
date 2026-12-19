@@ -1,6 +1,8 @@
 // Take-home result card: a PNG rendered entirely on-device (Canvas 2D) with
-// a QR code back to the demo. QR generation is bundled (qrcode package) —
-// no network, no external API, works at an offline booth.
+// a QR code back to the game. The QR carries the player's shareable
+// challenge link, so scanning it opens the game with a "BEAT <initials>
+// <score>" target. QR generation is bundled (qrcode package), no network,
+// no external API, works at an offline booth.
 import QRCode from "qrcode";
 import { gradeForScore, type Grade } from "./scoring";
 
@@ -14,6 +16,10 @@ export interface ResultCardData {
   react: number;
   track: number;
   date: Date;
+  // Challenge link the QR points to. Defaults to the plain demo URL.
+  url?: string;
+  // Line printed beside the QR, e.g. "Scan to beat AAA 812".
+  urlLabel?: string;
 }
 
 const INK = "#12212E";
@@ -93,9 +99,10 @@ export async function renderResultCard(data: ResultCardData): Promise<HTMLCanvas
     ctx.font = "800 40px Inter, system-ui, sans-serif";
   });
 
-  // QR to the demo, bottom-left; date + URL bottom-right.
+  // QR to the challenge link, bottom-left; date + URL bottom-right.
+  const qrUrl = data.url ?? DEMO_URL;
   const qrCanvas = document.createElement("canvas");
-  await QRCode.toCanvas(qrCanvas, DEMO_URL, {
+  await QRCode.toCanvas(qrCanvas, qrUrl, {
     width: 168, margin: 1, errorCorrectionLevel: "M",
     color: { dark: INK, light: "#FFFFFF" },
   });
@@ -105,7 +112,7 @@ export async function renderResultCard(data: ResultCardData): Promise<HTMLCanvas
   ctx.textAlign = "left";
   ctx.fillStyle = INK;
   ctx.font = "800 36px Inter, system-ui, sans-serif";
-  ctx.fillText("Scan to play", 292, H - 168);
+  ctx.fillText(data.urlLabel ?? "Scan to play", 292, H - 168);
   ctx.font = "600 30px Inter, system-ui, sans-serif";
   ctx.fillText("ajengayukusu.github.io/pulse-triad", 292, H - 118);
   ctx.fillText(
@@ -123,7 +130,7 @@ export async function downloadResultCard(data: ResultCardData): Promise<void> {
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare && nav.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: "Pulse Triad result", text: `I scored ${pad3(data.composite)} (grade ${data.grade}) on Pulse Triad. Play: ${DEMO_URL}` });
+      await navigator.share({ files: [file], title: "Pulse Triad result", text: `I scored ${pad3(data.composite)} (grade ${data.grade}) on Pulse Triad. Beat me: ${data.url ?? DEMO_URL}` });
       return;
     } catch { /* share dismissed: fall through to download */ }
   }

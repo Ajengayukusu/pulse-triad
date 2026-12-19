@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  mulberry32, seedFromDateString, paceAt, paceDelta, formatPaceDelta,
-  type PaceSample,
+  mulberry32, seedFromDateString, paceAt, paceDelta, formatPaceDelta, ghostAt,
+  type PaceSample, type GhostSample,
 } from "../src/pace";
 
 describe("seeded daily course RNG", () => {
@@ -101,5 +101,41 @@ describe("champion pace interpolation and delta", () => {
     expect(formatPaceDelta(24, "AAA")).toBe("+24 vs AAA");
     expect(formatPaceDelta(-11, "AAA")).toBe("-11 vs AAA");
     expect(formatPaceDelta(0, "AAA")).toBe("EVEN vs AAA");
+  });
+});
+
+describe("champion ghost cursor interpolation", () => {
+  const ghost: GhostSample[] = [
+    { t: 0, x: 0.1, y: 0.2 },
+    { t: 30, x: 0.5, y: 0.6 },
+    { t: 60, x: 0.9, y: 0.4 },
+    { t: 90, x: 0.5, y: 0.5 },
+  ];
+  it("ghostAt returns null with no samples", () => {
+    expect(ghostAt([], 10)).toBeNull();
+  });
+  it("ghostAt hits exact sample points", () => {
+    expect(ghostAt(ghost, 0)).toEqual({ x: 0.1, y: 0.2 });
+    expect(ghostAt(ghost, 60)).toEqual({ x: 0.9, y: 0.4 });
+    expect(ghostAt(ghost, 90)).toEqual({ x: 0.5, y: 0.5 });
+  });
+  it("ghostAt interpolates both axes linearly between samples", () => {
+    const mid = ghostAt(ghost, 15);
+    expect(mid?.x).toBeCloseTo(0.3);
+    expect(mid?.y).toBeCloseTo(0.4);
+    const late = ghostAt(ghost, 75);
+    expect(late?.x).toBeCloseTo(0.7);
+    expect(late?.y).toBeCloseTo(0.45);
+  });
+  it("ghostAt clamps before the first and after the last sample", () => {
+    expect(ghostAt(ghost, -5)).toEqual({ x: 0.1, y: 0.2 });
+    expect(ghostAt(ghost, 120)).toEqual({ x: 0.5, y: 0.5 });
+    expect(ghostAt([{ t: 10, x: 0.3, y: 0.7 }], 0)).toEqual({ x: 0.3, y: 0.7 });
+  });
+  it("ghostAt tolerates unsorted samples and duplicate times", () => {
+    const shuffled = [ghost[2], ghost[0], ghost[3], ghost[1]];
+    expect(ghostAt(shuffled, 15)?.x).toBeCloseTo(0.3);
+    expect(ghostAt([{ t: 5, x: 0.1, y: 0.1 }, { t: 5, x: 0.9, y: 0.9 }], 5))
+      .toEqual({ x: 0.1, y: 0.1 });
   });
 });

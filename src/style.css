@@ -128,3 +128,10 @@ body.reduced-motion .stamp{transform:none;}
 #opPinEntry,#opPinNew{width:130px; font-family:Archivo,sans-serif; font-weight:800; font-size:18px; text-align:center; letter-spacing:.2em; border:3px solid var(--ink); border-radius:10px; padding:9px 4px;}
 #displayFsBtn{font:700 13px Inter,sans-serif; letter-spacing:.1em; background:#fff; border:3px solid var(--ink); border-radius:999px; padding:8px 16px; cursor:pointer;}
 @media (max-width:640px){ #paceChip{font-size:12px; padding:4px 9px;} }
+
+/* ---------- Challenge link / champion ghost ---------- */
+.challenge-banner{margin-top:12px; font-family:Archivo,Inter,sans-serif; font-weight:800; letter-spacing:.12em; font-size:clamp(18px,2.6vw,26px); background:var(--orange); color:#fff; border:3px solid var(--ink); border-radius:999px; padding:10px 26px; box-shadow:4px 4px 0 var(--ink);}
+#challengeResultLine{margin-top:6px; font-weight:800; color:var(--ink); min-height:20px;}
+#challengeResultLine:empty{min-height:0; margin-top:0;}
+#challengeBtn{background:var(--gold); color:var(--ink); border:3px solid var(--ink); border-radius:999px; padding:10px 20px; font-weight:800; letter-spacing:.06em; cursor:pointer;}
+.results-actions{flex-wrap:wrap;}

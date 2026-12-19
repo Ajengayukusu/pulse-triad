@@ -1,5 +1,7 @@
 # Pulse Triad
 
+[![CI](https://github.com/Ajengayukusu/pulse-triad/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajengayukusu/pulse-triad/actions/workflows/ci.yml)
+
 ![Pulse Triad cover](cover.png)
 
 **Live demo: https://ajengayukusu.github.io/pulse-triad/** — open `#/display` on the same page for the second-monitor leaderboard view.
@@ -19,14 +21,14 @@ npm install
 npm run dev      # development server (WebStorm run configuration: "dev (Vite)")
 npm run build    # production build into dist/
 npm run preview  # serve the production build
-npm test         # Vitest unit suite (92 tests)
+npm test         # Vitest unit suite (110 tests)
 ```
 
 Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Gameplay is mouse-only. Sound can be toggled with the SOUND ON/OFF button in the top rail.
 
 **Pause:** Esc or P during a trial freezes the clock (resume / quit overlay). A session left paused for 10 seconds quits to attract on its own.
 
-**Practice:** the PRACTICE entry on the attract screen runs any single trial (FLICK / REACT / TRACK). Practice never writes to the leaderboard, never touches your personal best, and never records or saves champion pace; its results screen shows that trial's score only. Practice also uses a random course seed (below), so it never reveals the ranked course.
+**Practice:** the PRACTICE entry on the attract screen runs any single trial (FLICK / REACT / TRACK). Practice never writes to the leaderboard, never touches your personal best, and never records or saves champion pace or the champion ghost; its results screen shows that trial's score only. Practice also uses a random course seed (below), so it never reveals the ranked course.
 
 **Settings:** the SETTINGS entry on the attract screen toggles reduced motion and sound. Reduced motion is also switched on automatically when the browser reports `prefers-reduced-motion`; it disables the attract ghost animation, the TRACK trail, and non-essential transitions. Gameplay timing is unchanged.
 
@@ -34,7 +36,7 @@ Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Game
 
 ## Result card (take-home PNG + QR)
 
-The results screen has a **RESULT CARD** button: it renders a shareable PNG card on-device (composite, grade, title, per-trial breakdown with grades, date) with a QR code back to the live demo, then opens the native share sheet where available or downloads the PNG. QR generation is bundled into the build — no network and no external API, so it works at an offline booth.
+The results screen has a **RESULT CARD** button: it renders a shareable PNG card on-device (composite, grade, title, per-trial breakdown with grades, date) with a QR code carrying the player's challenge link (below), so scanning it opens the game with a score to beat. It then opens the native share sheet where available or downloads the PNG. QR generation is bundled into the build, with no network and no external API, so it works at an offline booth.
 
 ## Seeded daily fair course
 
@@ -44,13 +46,29 @@ Every booth session on the same local calendar day is the same course. At sessio
 
 The day's #1 is not just a number on the board, it is a pace to race live. During a booth session the live composite estimate (finished trials plus the current trial scored live, including a live FLICK score during FLICK) is sampled about 4 times per second against elapsed trial seconds. If the saved score ranks #1, those samples are stored as the champion pace. The next players see a live delta chip in the top rail (`+24 vs AAA` / `-11 vs AAA`), the attract screen invites them to "RACE TODAY'S CHAMPION — AAA 812", the results screen calls the finish (beat / behind / dead even), and the leaderboard display's NOW PLAYING strip carries the same delta. If nobody has set a pace today yet, yesterday's champion pace is raced instead, labelled as yesterday's everywhere it appears; a pace older than yesterday is not raced. Clearing today's leaderboard also clears the champion pace. Practice never records or saves pace, and a pace is only stored when a #1 score is actually saved, so beating the champion without saving leaves their pace in place.
 
+## Champion Ghost Cursor
+
+- The champion is also a cursor to chase. During a booth session the cursor position is recorded about 10 times per second as fractions of the playfield, on the same 0 to 90 trial clock as the pace samples, with a hard cap on the sample count.
+- When a saved score ranks #1, the ghost samples are stored with the champion pace. Later players racing that champion see a translucent gold ghost ring with a short trail and the champion's initials, retracing the champion's cursor live through FLICK, REACT and TRACK.
+- Positions are fractions, so the ghost replays at the same relative spot on any screen size. Reduced motion shows a static ring with no trail. Practice never records or saves the ghost, and a champion pace saved without ghost samples still races as pace only.
+
+## Shareable Challenge Link
+
+- The results screen has a **COPY CHALLENGE LINK** button. It copies a link such as `https://ajengayukusu.github.io/pulse-triad/#/challenge/AAA-812-2026-12-19-k7`, carrying the player's initials, composite and date plus a short checksum, and the result card QR code points to the same link.
+- Opening a challenge link shows a **BEAT AAA 812** banner on the attract screen, the live chip in the top rail tracks the finish-line target during the trials, and the results screen calls the finish: challenge beaten, missed, or dead even.
+- Editing the initials, score or date in a copied link breaks the checksum and the link is rejected, so a shared score cannot be quietly inflated. Malformed links and impossible dates are rejected too, and the `#/display` leaderboard route is unaffected.
+
+## Continuous integration
+
+Every push and pull request runs the GitHub Actions workflow in `.github/workflows/ci.yml` on Node 20: `npm ci`, the full Vitest suite, and the strict TypeScript production build. The badge at the top of this README reports the latest run.
+
 ## Offline booth (PWA), kiosk mode
 
 Production builds register a service worker (`public/sw.js`, scoped to the app base URL) with a web app manifest and 192/512 icons, so the game can be installed and, after the first successful load, runs fully offline: navigations are network-first with a cached-page fallback, same-origin assets are cache-first, and old cache versions are cleaned up on update. Honest limits: the very first load still needs network, and the Google Fonts stylesheet is cross-origin and not cached, so offline the game falls back to system fonts (gameplay identical). The operator view's **KIOSK MODE** button requests fullscreen plus a screen wake lock (both feature-detected; toggling off, or leaving fullscreen, releases the wake lock), and the leaderboard display has its own fullscreen button.
 
 ## Tests
 
-`npm test` runs the Vitest unit suite: **92 tests, all passing**, covering scoring (per-trial 0-333, composite 0-999 cap, grade boundaries, titles, weakest-skill verdict, median), the session state machine (booth trial order, interstitials, practice routing), the practice zero-write contract, leaderboard behavior (top-10 cap, duplicate-session guard, corrupt-storage tolerance, text and CSV export with RFC 4180 quoting), daily rollover with the Yesterday's Top 3 archive (written exactly once, clock-backwards safe), the seeded course RNG (determinism, date seeds, FLICK/REACT stream independence), champion pace (interpolation, delta, save/load, yesterday fallback across month/year boundaries, clear-with-board, rollover keeps yesterday's pace), the operator PIN hash, personal best, operator counters, and settings persistence. The pure flow logic lives in `src/session.ts` and the course/pace math in `src/pace.ts`, so both are testable without a DOM.
+`npm test` runs the Vitest unit suite: **110 tests, all passing**, covering scoring (per-trial 0-333, composite 0-999 cap, grade boundaries, titles, weakest-skill verdict, median), the session state machine (booth trial order, interstitials, practice routing), the practice zero-write contract, leaderboard behavior (top-10 cap, duplicate-session guard, corrupt-storage tolerance, text and CSV export with RFC 4180 quoting), daily rollover with the Yesterday's Top 3 archive (written exactly once, clock-backwards safe), the seeded course RNG (determinism, date seeds, FLICK/REACT stream independence), champion pace (interpolation, delta, save/load, yesterday fallback across month/year boundaries, clear-with-board, rollover keeps yesterday's pace), the champion ghost cursor (interpolation, clamping, sorted and junk-filtered storage, pace-only backward compatibility), challenge links (round-trip, checksum tamper rejection, malformed and impossible-date rejection, verdict), the operator PIN hash, personal best, operator counters, and settings persistence. The pure flow logic lives in `src/session.ts` and the course/pace math in `src/pace.ts`, so both are testable without a DOM.
 
 ## Leaderboard display (second monitor)
 
@@ -105,12 +123,14 @@ Pulse Triad is developed as a **JetBrains WebStorm** project, and the evidence i
 
 ## Data
 
-Scores are stored only in the browser's localStorage (`pulsetriad.v1.*` keys): today's top 10, yesterday's top 3 archive, the champion pace samples, a personal best, settings (sound, reduced motion, booth lock), operator stats (sessions / scores saved today), and the optional operator PIN hash. Nothing is sent anywhere.
+Scores are stored only in the browser's localStorage (`pulsetriad.v1.*` keys): today's top 10, yesterday's top 3 archive, the champion pace samples and champion ghost cursor samples, a personal best, settings (sound, reduced motion, booth lock), operator stats (sessions / scores saved today), and the optional operator PIN hash. Nothing is sent anywhere.
 
 ## Project layout
 
 - `src/main.ts` — session state machine, arena rendering, the three trials, booth flow, pause, idle auto-reset, practice, operator view (CSV export, kiosk mode, PIN gate), service-worker registration
-- `src/pace.ts` — seeded daily course RNG (mulberry32 + date seeds) and champion-pace interpolation/delta (pure functions)
+- `src/pace.ts` — seeded daily course RNG (mulberry32 + date seeds), champion-pace interpolation/delta and champion ghost cursor interpolation (pure functions)
+- `src/challenge.ts` — shareable challenge link encode/decode with checksum validation (pure functions)
+- `.github/workflows/ci.yml` — CI on push and pull request: install, test, build on Node 20
 - `public/sw.js`, `public/manifest.webmanifest`, `public/icons/` — offline PWA shell (network-first navigation, cache-first assets, versioned cleanup)
 - `src/scoring.ts` — shared scoring, grades, titles, weakest-skill verdict (pure functions)
 - `src/store.ts` — localStorage leaderboard, yesterday's top 3 archive (midnight rollover), champion pace storage, CSV export, operator PIN hash, personal best, operator stats
