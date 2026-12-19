@@ -1,5 +1,6 @@
 # Pulse Triad
 
+[![CI](https://github.com/Ajengayukusu/pulse-triad/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajengayukusu/pulse-triad/actions/workflows/ci.yml)
 
 ![Pulse Triad cover](cover.png)
 
