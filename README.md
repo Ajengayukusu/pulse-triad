@@ -4,7 +4,7 @@
 
 **Live demo: https://ajengayukusu.github.io/pulse-triad/** — open `#/display` on the same page for the second-monitor leaderboard view.
 
-**Demo video (2:40): https://youtu.be/YQGGSoAx9dg**
+**Demo video (1:11): https://youtu.be/notmaBUPXDk**
 
 A 90-second booth mini game for the Cloud9 x JetBrains: Sky's The Limit Hackathon 2026, Category 3 (Event Mini Game).
 
