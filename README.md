@@ -1,6 +1,5 @@
 # Pulse Triad
 
-[![CI](https://github.com/Ajengayukusu/pulse-triad/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajengayukusu/pulse-triad/actions/workflows/ci.yml)
 
 ![Pulse Triad cover](cover.png)
 
@@ -57,10 +56,6 @@ The day's #1 is not just a number on the board, it is a pace to race live. Durin
 - The results screen has a **COPY CHALLENGE LINK** button. It copies a link such as `https://ajengayukusu.github.io/pulse-triad/#/challenge/AAA-812-2026-12-19-k7`, carrying the player's initials, composite and date plus a short checksum, and the result card QR code points to the same link.
 - Opening a challenge link shows a **BEAT AAA 812** banner on the attract screen, the live chip in the top rail tracks the finish-line target during the trials, and the results screen calls the finish: challenge beaten, missed, or dead even.
 - Editing the initials, score or date in a copied link breaks the checksum and the link is rejected, so a shared score cannot be quietly inflated. Malformed links and impossible dates are rejected too, and the `#/display` leaderboard route is unaffected.
-
-## Continuous integration
-
-Every push and pull request runs the GitHub Actions workflow in `.github/workflows/ci.yml` on Node 20: `npm ci`, the full Vitest suite, and the strict TypeScript production build. The badge at the top of this README reports the latest run.
 
 ## Offline booth (PWA), kiosk mode
 
@@ -130,7 +125,6 @@ Scores are stored only in the browser's localStorage (`pulsetriad.v1.*` keys): t
 - `src/main.ts` — session state machine, arena rendering, the three trials, booth flow, pause, idle auto-reset, practice, operator view (CSV export, kiosk mode, PIN gate), service-worker registration
 - `src/pace.ts` — seeded daily course RNG (mulberry32 + date seeds), champion-pace interpolation/delta and champion ghost cursor interpolation (pure functions)
 - `src/challenge.ts` — shareable challenge link encode/decode with checksum validation (pure functions)
-- `.github/workflows/ci.yml` — CI on push and pull request: install, test, build on Node 20
 - `public/sw.js`, `public/manifest.webmanifest`, `public/icons/` — offline PWA shell (network-first navigation, cache-first assets, versioned cleanup)
 - `src/scoring.ts` — shared scoring, grades, titles, weakest-skill verdict (pure functions)
 - `src/store.ts` — localStorage leaderboard, yesterday's top 3 archive (midnight rollover), champion pace storage, CSV export, operator PIN hash, personal best, operator stats
