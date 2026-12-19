@@ -115,3 +115,16 @@ body.reduced-motion .stamp{transform:none;}
   #trialLabel{display:none;} #profileRail{top:auto; bottom:12px; right:12px; flex-direction:row;}
   .chip{min-width:0; padding:6px 8px;} #liveScore{font-size:22px;}
 }
+
+/* ---------- Seeded course / champion pace race ---------- */
+.course-line{margin-top:8px; font-weight:600; font-size:14px; color:#33566E;}
+.champion-line{margin-top:10px; font-family:Archivo,Inter,sans-serif; font-weight:800; letter-spacing:.1em; font-size:clamp(15px,2vw,20px); background:var(--gold); border:3px solid var(--ink); border-radius:999px; padding:8px 20px; box-shadow:4px 4px 0 var(--ink);}
+#paceChip{font-family:Archivo,Inter,sans-serif; font-weight:800; font-size:15px; letter-spacing:.06em; border:3px solid var(--ink); border-radius:999px; padding:6px 14px; background:#fff; white-space:nowrap;}
+#paceChip.ahead{background:#D3F2EA;}
+#paceChip.behind{background:#FFE7D3;}
+#paceResultLine{margin-top:6px; font-weight:700; color:var(--ink); min-height:20px;}
+/* ---------- Operator: CSV / kiosk / PIN ---------- */
+.op-pin-box{border-top:2px solid #D7E7F2; padding-top:6px;}
+#opPinEntry,#opPinNew{width:130px; font-family:Archivo,sans-serif; font-weight:800; font-size:18px; text-align:center; letter-spacing:.2em; border:3px solid var(--ink); border-radius:10px; padding:9px 4px;}
+#displayFsBtn{font:700 13px Inter,sans-serif; letter-spacing:.1em; background:#fff; border:3px solid var(--ink); border-radius:999px; padding:8px 16px; cursor:pointer;}
+@media (max-width:640px){ #paceChip{font-size:12px; padding:4px 9px;} }

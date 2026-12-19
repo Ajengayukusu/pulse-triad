@@ -1,12 +1,23 @@
 
 import { scoreFlick, scoreReact, scoreTrack, composite, gradeForScore, gradeFromFraction, titleFor, weakestVerdict, median, type FlickMetrics, type ReactMetrics, type TrackMetrics } from "./scoring";
-import { loadBoard, saveEntry, loadBest, saveBest, clearBoard, loadOpStats, countSessionStart, countScoreSaved, ensureRollover, loadArchive, boardAsText, setTodayOverrideForTest } from "./store";
+import { loadBoard, saveEntry, loadBest, saveBest, clearBoard, loadOpStats, countSessionStart, countScoreSaved, ensureRollover, loadArchive, boardAsText, boardAsCsv, todayString, saveChampionPace, loadChampionPace, hasOperatorPin, setOperatorPin, verifyOperatorPin, setTodayOverrideForTest, type LoadedChampionPace } from "./store";
+import { mulberry32, seedFromDateString, paceDelta, formatPaceDelta, type PaceSample, type Rng } from "./pace";
 import { Synth } from "./audio";
 import { loadSettings, saveSettings, effectiveReducedMotion, type Settings } from "./settings";
 import { publish } from "./sync";
 import { initDisplay } from "./display";
 import { downloadResultCard } from "./resultcard";
 import { isTimedState, nextAfterTrial, persistsScores, type State, type TrialName, type SessionMode } from "./session";
+
+// ---------- Offline PWA: production builds only, scoped to the base URL
+// ("/" locally, "/pulse-triad/" on GitHub Pages). See public/sw.js. ----------
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL })
+      .catch(() => { /* offline support is best-effort: the game runs regardless */ });
+  });
+}
 
 // ---------- Route: #/display is the second-monitor leaderboard view. ----------
 const IS_DISPLAY = location.hash.replace(/\/+$/, "") === "#/display";
@@ -102,8 +113,31 @@ let sessionMode: SessionMode = "booth";
 let practiceTrial: TrialName = "FLICK";
 let practiceScore = 0;
 let operatorOpen = false;
+let operatorUnlocked = false; // PIN gate: relocks every time the panel closes
 let opClearArmUntil = 0;
 let lastLivePublish = 0;
+// Seeded daily course (see src/pace.ts): separate FLICK / REACT streams so
+// FLICK performance can never shift the REACT course. Booth sessions reset
+// both from today's date; practice uses random seeds and so never reveals
+// the ranked course.
+let flickRng: Rng = mulberry32(seedFromDateString(`${todayString()}:FLICK`));
+let reactRng: Rng = mulberry32(seedFromDateString(`${todayString()}:REACT`));
+function resetCourseRng(mode: SessionMode): void {
+  if (mode === "booth") {
+    const day = todayString();
+    flickRng = mulberry32(seedFromDateString(`${day}:FLICK`));
+    reactRng = mulberry32(seedFromDateString(`${day}:REACT`));
+  } else {
+    flickRng = mulberry32((Math.random() * 4294967296) >>> 0);
+    reactRng = mulberry32((Math.random() * 4294967296) >>> 0);
+  }
+}
+// Champion pace race: the pace being raced this session (snapshot at session
+// start), and this session's own samples (~4/s, booth trials only; practice
+// never records or saves pace).
+let champion: LoadedChampionPace | null = null;
+let paceSamples: PaceSample[] = [];
+let lastPaceSampleAt = 0;
 
 interface FlickTarget { x: number; y: number; r: number; born: number; }
 interface FlickState { targets: FlickTarget[]; hits: number; shots: number; streak: number; bestStreak: number; hitTimes: number[]; }
@@ -111,7 +145,15 @@ interface ReactState { phase: "hold" | "signal" | "decoy" | "pause"; phaseAt: nu
 interface TrackState { onTime: number; totalTime: number; longestHold: number; curHold: number; cursorPath: number; orbPath: number; lastOrb: { x: number; y: number } | null; lastCursor: { x: number; y: number } | null; trail: Array<{ x: number; y: number; t: number }>; }
 
 function newFlick(): FlickState { return { targets: [], hits: 0, shots: 0, streak: 0, bestStreak: 0, hitTimes: [] }; }
-function newReact(): ReactState { return { phase: "hold", phaseAt: adjNow(), holdDur: REACT_HOLD_MIN + Math.random() * REACT_HOLD_SPAN, signalAt: 0, times: [], faults: 0, rounds: 0, best: Infinity, x: W / 2, y: H / 2 }; }
+// Blank REACT state. The first hold (duration + position) is drawn from the
+// course RNG by beginReactTrial() when the trial actually starts, so merely
+// constructing state (attract reset, session setup) never consumes the
+// seeded sequence.
+function newReact(): ReactState { return { phase: "hold", phaseAt: adjNow(), holdDur: REACT_HOLD_MIN, signalAt: 0, times: [], faults: 0, rounds: 0, best: Infinity, x: W / 2, y: H / 2 }; }
+function beginReactTrial(now: number): void {
+  react = newReact();
+  startReactHold(adjNow(now));
+}
 function newTrack(): TrackState { return { onTime: 0, totalTime: 0, longestHold: 0, curHold: 0, cursorPath: 0, orbPath: 0, lastOrb: null, lastCursor: null, trail: [] }; }
 
 function setState(next: State, dur = 0): void {
@@ -119,14 +161,66 @@ function setState(next: State, dur = 0): void {
   updateRail();
 }
 function elapsedInState(now: number): number { return adjNow(now) - stateStart; }
-function trialProgress(now: number): number { return Math.min(1, elapsedInState(now) / TRIAL_MS); }
+function trialProgress(now: number): number {
+  // Clamped both ends: the rAF frame timestamp can sit a hair before the
+  // performance.now() captured by setState, which would otherwise yield a
+  // small negative progress (and negative pace-sample times).
+  return Math.max(0, Math.min(1, elapsedInState(now) / TRIAL_MS));
+}
+
+// Live composite estimate: finished trials at their final score plus the
+// current trial scored live from its metrics so far (including a live FLICK
+// score during FLICK). The champion pace was recorded the same way, so the
+// race compares like with like at every elapsed second.
+function liveCompositeEstimate(): number {
+  switch (state) {
+    case "FLICK": return scoreFlick(flickMetrics());
+    case "INTER_FLICK": return scores.flick;
+    case "REACT": return scores.flick + liveReactScore();
+    case "INTER_REACT": return scores.flick + scores.react;
+    case "TRACK": return scores.flick + scores.react + liveTrackScore();
+    case "RESULTS": return composite(scores.flick, scores.react, scores.track);
+    default: return 0;
+  }
+}
+// Elapsed trial seconds on the nominal 0-90 clock (FLICK 0-30, REACT 30-60,
+// TRACK 60-90), independent of debug-mode trial shortening.
+function paceClockSeconds(now: number): number {
+  const base = state === "REACT" || state === "INTER_REACT" ? 30 : state === "TRACK" || state === "RESULTS" ? 60 : 0;
+  if (state === "INTER_FLICK") return 30;
+  if (state === "INTER_REACT") return 60;
+  if (state === "RESULTS") return 90;
+  return base + trialProgress(now) * 30;
+}
+function currentPaceDelta(now: number): number | null {
+  if (!champion || sessionMode !== "booth") return null;
+  if (!["FLICK", "INTER_FLICK", "REACT", "INTER_REACT", "TRACK", "RESULTS"].includes(state)) return null;
+  return paceDelta(champion.samples, paceClockSeconds(now), liveCompositeEstimate());
+}
+function recordPaceSample(now: number): void {
+  if (sessionMode !== "booth") return; // practice never records pace
+  const sample = { t: paceClockSeconds(now), score: liveCompositeEstimate() };
+  const last = paceSamples[paceSamples.length - 1];
+  if (last && sample.t <= last.t) paceSamples[paceSamples.length - 1] = sample;
+  else paceSamples.push(sample);
+}
 
 function updateRail(): void {
   const label = $("trialLabel");
   const map: Record<State, string> = { ATTRACT: "ATTRACT", COUNTDOWN: "GET READY", FLICK: "TRIAL 1 — FLICK", INTER_FLICK: "FLICK DONE", REACT: "TRIAL 2 — REACT", INTER_REACT: "REACT DONE", TRACK: "TRIAL 3 — TRACK", RESULTS: "RESULTS", PRACTICE_RESULTS: "PRACTICE" };
   label.textContent = map[state];
-  const live = state === "FLICK" ? scores.flick : state === "REACT" || state === "INTER_REACT" ? scores.flick + liveReactScore() : state === "TRACK" || state === "RESULTS" ? scores.flick + scores.react + liveTrackScore() : 0;
+  const live = liveCompositeEstimate();
   $("liveScore").textContent = String(Math.min(999, live)).padStart(3, "0");
+  // Champion pace delta chip: live during booth trials, hidden otherwise
+  // (attract, countdown, practice, or no champion to race yet).
+  const chip = $("paceChip");
+  const delta = currentPaceDelta(performance.now());
+  if (delta !== null && champion && state !== "RESULTS") {
+    chip.textContent = formatPaceDelta(delta, champion.initials);
+    chip.classList.remove("hidden");
+    chip.classList.toggle("ahead", delta > 0);
+    chip.classList.toggle("behind", delta < 0);
+  } else chip.classList.add("hidden");
   const seg = (id: string, frac: number) => { const el = $(id) as unknown as SVGCircleElement; const f = Math.max(0, Math.min(1, frac)); el.style.strokeDasharray = `${(37.7 * f).toFixed(1)} 113.1`; el.style.strokeDashoffset = "0"; };
   seg("segFlick", state === "ATTRACT" || state === "COUNTDOWN" ? 0 : 1);
   seg("segReact", ["TRACK", "RESULTS"].includes(state) ? 1 : state === "REACT" || state === "INTER_REACT" ? 0.5 : 0);
@@ -147,6 +241,22 @@ function resetChips(): void {
 function hideAllPanels(): void {
   for (const id of ["practicePicker", "practiceResults", "pauseOverlay", "settingsOverlay", "operatorOverlay"]) $(id).classList.add("hidden");
   operatorOpen = false;
+  operatorUnlocked = false; // PIN gate relocks whenever the panel goes away
+}
+// Reload the champion pace (today's, else yesterday's labelled as such) and
+// refresh the attract-screen race line.
+function refreshChampion(): void {
+  champion = loadChampionPace();
+  const line = $("championLine");
+  if (champion) {
+    line.textContent = champion.isYesterday
+      ? `RACE YESTERDAY'S CHAMPION — ${champion.initials} ${champion.composite}`
+      : `RACE TODAY'S CHAMPION — ${champion.initials} ${champion.composite}`;
+    line.classList.remove("hidden");
+  } else {
+    line.textContent = "";
+    line.classList.add("hidden");
+  }
 }
 function resetSession(): void {
   scores = { flick: 0, react: 0, track: 0 };
@@ -156,16 +266,22 @@ function resetSession(): void {
   sessionMode = "booth";
   paused = false; pauseAccum = 0;
   attractTarget = pickAttractTarget();
+  paceSamples = [];
   hideAllPanels();
   resetChips();
   showOverlay("attract");
   renderTop3();
+  refreshChampion();
   setState("ATTRACT");
   publish("session-end");
 }
 function startSession(): void {
   synth.unlock();
   sessionMode = "booth";
+  resetCourseRng("booth"); // same seeded course for every player today
+  refreshChampion(); // snapshot the pace being raced this session
+  paceSamples = [{ t: 0, score: 0 }];
+  lastPaceSampleAt = 0;
   sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   scores = { flick: 0, react: 0, track: 0 };
   flick = newFlick(); react = newReact(); track = newTrack();
@@ -183,6 +299,8 @@ function startSession(): void {
 function startPractice(trial: TrialName): void {
   synth.unlock();
   sessionMode = "practice";
+  resetCourseRng("practice"); // random seed: practice never reveals the ranked course
+  paceSamples = []; // practice never records or saves pace
   practiceTrial = trial;
   sessionId = `practice-${Date.now()}`;
   scores = { flick: 0, react: 0, track: 0 };
@@ -236,17 +354,52 @@ function renderOpStats(): void {
     `Leaderboard entries today: <strong>${loadBoard().length}</strong><br/>` +
     `Current state: <strong>${state}</strong>`;
 }
+function renderOpPinControls(): void {
+  const has = hasOperatorPin();
+  $("opPinSetBtn").textContent = has ? "CHANGE PIN" : "SET PIN";
+  $("opPinRemoveBtn").classList.toggle("hidden", !has);
+}
+function showOperatorBody(): void {
+  $("opPinGate").classList.add("hidden");
+  $("opBody").classList.remove("hidden");
+  const btn = $("opClearBtn"); btn.textContent = "CLEAR TODAY'S LEADERBOARD"; btn.classList.remove("confirm");
+  renderOpStats();
+  renderOpPinControls();
+  applySettings();
+}
 function openOperator(): void {
   operatorOpen = true;
   opClearArmUntil = 0;
-  const btn = $("opClearBtn"); btn.textContent = "CLEAR TODAY'S LEADERBOARD"; btn.classList.remove("confirm");
-  renderOpStats();
-  applySettings();
   $("operatorOverlay").classList.remove("hidden");
+  // Optional PIN gate: if a PIN is set, stats and actions stay hidden until
+  // it is entered. Closing the panel relocks it (see closeOperator).
+  if (hasOperatorPin() && !operatorUnlocked) {
+    $("opBody").classList.add("hidden");
+    $("opPinGate").classList.remove("hidden");
+    ($("opPinEntry") as HTMLInputElement).value = "";
+    $("opPinStatus").textContent = "";
+    ($("opPinEntry") as HTMLInputElement).focus();
+  } else showOperatorBody();
 }
 function closeOperator(): void {
   operatorOpen = false;
+  operatorUnlocked = false; // relock on close
+  ($("opPinEntry") as HTMLInputElement).value = "";
+  ($("opPinNew") as HTMLInputElement).value = "";
   $("operatorOverlay").classList.add("hidden");
+}
+function tryUnlockOperator(): void {
+  const entry = $("opPinEntry") as HTMLInputElement;
+  if (verifyOperatorPin(entry.value)) {
+    operatorUnlocked = true;
+    entry.value = "";
+    $("opPinStatus").textContent = "";
+    showOperatorBody();
+  } else {
+    entry.value = "";
+    $("opPinStatus").textContent = "Wrong PIN.";
+    entry.focus();
+  }
 }
 function finishTrial(now: number): void {
   if (sessionMode === "practice") {
@@ -258,12 +411,15 @@ function finishTrial(now: number): void {
   }
   if (state === "FLICK") {
     scores.flick = scoreFlick(flickMetrics()); setChip("chipFlick", scores.flick);
+    recordPaceSample(now);
     showInter(scores.flick, "FLICK COMPLETE", "NEXT — REACT"); setState(nextAfterTrial(state, sessionMode), INTER_MS);
   } else if (state === "REACT") {
     scores.react = scoreReact(reactMetrics()); setChip("chipReact", scores.react);
+    recordPaceSample(now);
     showInter(scores.react, "REACT COMPLETE", "NEXT — TRACK"); setState(nextAfterTrial(state, sessionMode), INTER_MS);
   } else if (state === "TRACK") {
     scores.track = scoreTrack(trackMetrics()); setChip("chipTrack", scores.track);
+    recordPaceSample(now);
     showResults(); setState(nextAfterTrial(state, sessionMode));
   }
   void now;
@@ -308,6 +464,18 @@ function showResults(): void {
   $("verdict").textContent = weakestVerdict(scores.flick, scores.react, scores.track);
   const best = loadBest();
   $("rankLine").textContent = total > best && best > 0 ? "New personal best!" : "";
+  // Champion pace verdict against the pace raced this session.
+  const paceLine = $("paceResultLine");
+  if (!champion) paceLine.textContent = "No champion pace yet — save a #1 score to set the pace.";
+  else {
+    const who = champion.isYesterday ? `yesterday's champion ${champion.initials}` : `champion ${champion.initials}`;
+    const diff = total - champion.composite;
+    paceLine.textContent = diff > 0
+      ? `You beat ${who}'s pace by ${diff}.`
+      : diff < 0
+        ? `Behind ${who}'s pace by ${-diff} — run it back.`
+        : `Dead even with ${who}'s pace.`;
+  }
   if (persistsScores(sessionMode)) saveBest(total);
   initialsSkipped = false;
   const input = $("initials") as HTMLInputElement; input.value = ""; input.disabled = false;
@@ -329,6 +497,13 @@ function saveScore(): void {
   const total = composite(scores.flick, scores.react, scores.track);
   const { rank } = saveEntry({ initials: input, composite: total, flick: scores.flick, react: scores.react, track: scores.track, grade: gradeFromFraction(total / 999), timestamp: Date.now(), sessionId });
   savedThisSession = true;
+  // A saved #1 becomes the new champion pace for everyone after them.
+  // (Only on save, only at rank 1, booth only: saveScore already guards
+  // persistsScores, and practice never records samples.)
+  if (rank === 1 && paceSamples.length) {
+    saveChampionPace({ date: todayString(), initials: input, composite: total, samples: paceSamples });
+    refreshChampion();
+  }
   countScoreSaved();
   publish("board-updated", { sessionId });
   ($("saveBtn") as HTMLButtonElement).disabled = true;
@@ -394,10 +569,10 @@ $("opClearBtn").addEventListener("click", () => {
     return;
   }
   opClearArmUntil = 0;
-  clearBoard();
+  clearBoard(); // also clears the champion pace
   publish("board-updated", {});
   btn.textContent = "CLEAR TODAY'S LEADERBOARD"; btn.classList.remove("confirm");
-  renderOpStats(); renderTop3();
+  renderOpStats(); renderTop3(); refreshChampion();
 });
 // Operator export: copy today's board as plain text. The generated text is
 // kept in lastCopyText so QA can read it back exactly (see __PULSE__).
@@ -421,6 +596,104 @@ $("opCopyBtn").addEventListener("click", async () => {
   btn.textContent = ok ? "COPIED ✓" : "COPY RESULTS AS TEXT";
   window.setTimeout(() => { btn.textContent = "COPY RESULTS AS TEXT"; }, 2500);
 });
+// Operator export: download today's board as CSV. Kept in lastCsvText so QA
+// can read it back exactly (see __PULSE__).
+let lastCsvText = "";
+$("opCsvBtn").addEventListener("click", () => {
+  lastCsvText = boardAsCsv();
+  const blob = new Blob([lastCsvText], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `pulse-triad-board-${todayString()}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+// Kiosk mode: fullscreen + screen wake lock, both feature-detected.
+// Toggling off (or leaving fullscreen with Esc) releases the wake lock.
+let kioskOn = false;
+let wakeLock: { release: () => Promise<void> } | null = null;
+async function acquireWakeLock(): Promise<boolean> {
+  try {
+    const nav = navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> } };
+    if (!nav.wakeLock) return false;
+    wakeLock = await nav.wakeLock.request("screen");
+    return true;
+  } catch { wakeLock = null; return false; }
+}
+async function releaseWakeLock(): Promise<void> {
+  try { await wakeLock?.release(); } catch { /* already released */ }
+  wakeLock = null;
+}
+function renderKioskBtn(): void {
+  $("opKioskBtn").textContent = kioskOn ? "KIOSK MODE: ON" : "KIOSK MODE: OFF";
+}
+async function setKiosk(on: boolean): Promise<void> {
+  const status = $("opKioskStatus");
+  if (on) {
+    let fullscreen = false;
+    try {
+      if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+        fullscreen = true;
+      }
+    } catch { fullscreen = false; }
+    const awake = await acquireWakeLock();
+    kioskOn = fullscreen || awake;
+    status.textContent = kioskOn
+      ? `Kiosk on${fullscreen ? " (fullscreen" : " ("}${fullscreen && awake ? " + " : ""}${awake ? "wake lock" : ""}).`
+      : "Kiosk unavailable in this browser (no fullscreen or wake lock).";
+  } else {
+    kioskOn = false;
+    await releaseWakeLock();
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* already windowed */ }
+    status.textContent = "Kiosk off.";
+  }
+  renderKioskBtn();
+}
+$("opKioskBtn").addEventListener("click", () => { void setKiosk(!kioskOn); });
+document.addEventListener("fullscreenchange", () => {
+  // Operator pressed Esc / swiped out of fullscreen: kiosk is over, so the
+  // wake lock goes too and the button tells the truth.
+  if (kioskOn && !document.fullscreenElement) {
+    kioskOn = false;
+    void releaseWakeLock();
+    renderKioskBtn();
+    $("opKioskStatus").textContent = "Kiosk off (fullscreen exited).";
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  // Wake locks are auto-released when the tab hides; reacquire on return.
+  if (kioskOn && document.visibilityState === "visible" && !wakeLock) void acquireWakeLock();
+});
+// Operator PIN gate + set/change/remove (deterrent only, hashed in store).
+$("opPinUnlockBtn").addEventListener("click", () => tryUnlockOperator());
+$("opPinCloseBtn").addEventListener("click", () => closeOperator());
+$("opPinEntry").addEventListener("keydown", (e) => { if (e.key === "Enter") tryUnlockOperator(); });
+function submitNewPin(): void {
+  const input = $("opPinNew") as HTMLInputElement;
+  const pin = input.value.trim();
+  const status = $("opPinSetStatus");
+  if (!/^\d{4,12}$/.test(pin)) {
+    status.textContent = "PIN must be 4-12 digits.";
+    return;
+  }
+  setOperatorPin(pin);
+  input.value = "";
+  operatorUnlocked = true; // stays unlocked until the panel closes, then relocks
+  renderOpPinControls();
+  status.textContent = "PIN set. It will be required next time the operator panel opens.";
+}
+$("opPinSetBtn").addEventListener("click", () => submitNewPin());
+$("opPinNew").addEventListener("keydown", (e) => { if (e.key === "Enter") submitNewPin(); });
+$("opPinRemoveBtn").addEventListener("click", () => {
+  setOperatorPin(null);
+  ($("opPinNew") as HTMLInputElement).value = "";
+  renderOpPinControls();
+  $("opPinSetStatus").textContent = "PIN removed. The operator panel opens without one.";
+});
 $("opLockBtn").addEventListener("click", () => {
   settings = { ...settings, boothLock: !settings.boothLock }; saveSettings(settings); applySettings();
 });
@@ -429,6 +702,13 @@ $("opDisplayBtn").addEventListener("click", () => {
 });
 window.addEventListener("keydown", (e) => {
   markActivity();
+  // Typing in a text field (initials, PIN) must never trigger game keys:
+  // Shift+O, P and Enter are characters there, not commands. Escape still
+  // works so panels can always be closed.
+  const target = e.target as HTMLElement | null;
+  const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" || target.isContentEditable);
+  if (typing && e.key !== "Escape") return;
   if (e.shiftKey && (e.key === "O" || e.key === "o")) { e.preventDefault(); if (operatorOpen) closeOperator(); else openOperator(); return; }
   if (e.key === "Escape") {
     if (operatorOpen) { closeOperator(); return; }
@@ -450,7 +730,9 @@ function spawnFlickTarget(now: number): void {
   const prog = trialProgress(now);
   const r = 64 - 20 * prog;
   const margin = r + 16;
-  const t: FlickTarget = { x: margin + Math.random() * Math.max(10, W - margin * 2), y: 90 + margin + Math.random() * Math.max(10, H - 90 - margin * 2), r, born: now };
+  // Seeded course: spawn positions come from the daily FLICK stream, so
+  // every booth player today sees the same sequence of positions.
+  const t: FlickTarget = { x: margin + flickRng() * Math.max(10, W - margin * 2), y: 90 + margin + flickRng() * Math.max(10, H - 90 - margin * 2), r, born: now };
   flick.targets.push(t);
 }
 function flickClick(): void {
@@ -485,14 +767,20 @@ function reactClick(): void {
 }
 function startReactHold(now: number): void {
   react.phase = "hold"; react.phaseAt = now;
-  react.holdDur = REACT_HOLD_MIN + Math.random() * REACT_HOLD_SPAN;
-  react.x = 140 + Math.random() * Math.max(10, W - 280);
-  react.y = 160 + Math.random() * Math.max(10, H - 280);
+  // Seeded course: hold duration and signal position come from the daily
+  // REACT stream, same sequence for every booth player today.
+  react.holdDur = REACT_HOLD_MIN + reactRng() * REACT_HOLD_SPAN;
+  react.x = 140 + reactRng() * Math.max(10, W - 280);
+  react.y = 160 + reactRng() * Math.max(10, H - 280);
 }
 function updateReact(now: number): void {
   const t = adjNow(now);
   if (react.phase === "hold" && t - react.phaseAt >= react.holdDur) {
-    const isDecoy = react.rounds >= 1 && Math.random() < 0.3;
+    // Decoy roll is drawn on every hold expiry (even before the first
+    // completed round, when it cannot fire) so the decoy sequence lines up
+    // by round index for every player on today's seeded course.
+    const decoyRoll = reactRng();
+    const isDecoy = react.rounds >= 1 && decoyRoll < 0.3;
     react.phase = isDecoy ? "decoy" : "signal";
     react.signalAt = t;
     if (!isDecoy) synth.tick();
@@ -672,7 +960,7 @@ function loop(now: number): void {
       lastHeartbeat = now; publish("heartbeat");
       // Midnight rollover while the booth machine stays on: archive
       // yesterday's top 3, start today's board empty, refresh both views.
-      if (ensureRollover()) { renderTop3(); publish("board-updated", {}); }
+      if (ensureRollover()) { renderTop3(); if (state === "ATTRACT") refreshChampion(); publish("board-updated", {}); }
     }
     if (paused) {
       // Frozen: render the frozen frame only. Trial timers use the adjusted
@@ -688,20 +976,37 @@ function loop(now: number): void {
       showOverlay(null);
       if (sessionMode === "practice") {
         if (practiceTrial === "FLICK") { flick = newFlick(); setState("FLICK", TRIAL_MS); }
-        else if (practiceTrial === "REACT") { react = newReact(); setState("REACT", TRIAL_MS); }
+        else if (practiceTrial === "REACT") { beginReactTrial(now); setState("REACT", TRIAL_MS); }
         else { track = newTrack(); setState("TRACK", TRIAL_MS); }
       } else { flick = newFlick(); setState("FLICK", TRIAL_MS); }
     }
     else if (state === "FLICK") { updateFlick(now, dt); if (elapsedInState(now) >= TRIAL_MS) finishTrial(now); }
-    else if (state === "INTER_FLICK" && elapsedInState(now) >= INTER_MS) { showOverlay(null); react = newReact(); react.phaseAt = adjNow(now); setState("REACT", TRIAL_MS); }
+    else if (state === "INTER_FLICK" && elapsedInState(now) >= INTER_MS) { showOverlay(null); beginReactTrial(now); setState("REACT", TRIAL_MS); }
     else if (state === "REACT") { updateReact(now); if (elapsedInState(now) >= TRIAL_MS) finishTrial(now); }
     else if (state === "INTER_REACT" && elapsedInState(now) >= INTER_MS) { showOverlay(null); track = newTrack(); setState("TRACK", TRIAL_MS); }
     else if (state === "TRACK") { updateTrack(now, dt); if (elapsedInState(now) >= TRIAL_MS) finishTrial(now); }
+    // Champion pace sampling, ~4/s during booth trials (practice never
+    // records). Samples are (elapsed trial seconds, live composite estimate
+    // including the live FLICK score).
+    if (sessionMode === "booth" && ["FLICK", "REACT", "TRACK"].includes(state) && now - lastPaceSampleAt >= 250) {
+      lastPaceSampleAt = now;
+      recordPaceSample(now);
+    }
     // Live score to the display view, throttled to ~4/s, trials only.
+    // Includes the champion pace delta so Now Playing can show the race.
     if (["FLICK", "REACT", "TRACK"].includes(state) && now - lastLivePublish > 250) {
       lastLivePublish = now;
-      const live = Math.min(999, scores.flick + scores.react + (state === "REACT" ? liveReactScore() : 0) + (state === "TRACK" ? liveTrackScore() : 0));
-      publish("live-score", { trial: state, composite: sessionMode === "practice" ? practiceScore : live });
+      const live = sessionMode === "practice"
+        ? (state === "FLICK" ? scoreFlick(flickMetrics()) : state === "REACT" ? liveReactScore() : liveTrackScore())
+        : Math.min(999, liveCompositeEstimate());
+      const delta = currentPaceDelta(now);
+      publish("live-score", {
+        trial: state,
+        composite: live,
+        paceDelta: delta,
+        paceInitials: champion && delta !== null ? champion.initials : undefined,
+        paceIsYesterday: champion && delta !== null ? champion.isYesterday : undefined,
+      });
     }
     render(now);
   } catch (err) {
@@ -729,8 +1034,12 @@ requestAnimationFrame(loop);
   getSettings: () => ({ ...settings, reducedMotionEffective: reducedMotion }),
   getTrackOrb: () => orbPos(performance.now()),
   getLastCopyText: () => lastCopyText,
+  getLastCsvText: () => lastCsvText,
+  getChampion: () => champion,
+  getPaceSamples: () => paceSamples.map((s) => ({ ...s })),
+  getPaceDelta: () => currentPaceDelta(performance.now()),
   getArchive: () => loadArchive(),
-  qaSetToday: (d: string | null) => { setTodayOverrideForTest(d); if (ensureRollover()) { renderTop3(); publish("board-updated", {}); } },
+  qaSetToday: (d: string | null) => { setTodayOverrideForTest(d); if (ensureRollover()) { renderTop3(); refreshChampion(); publish("board-updated", {}); } },
   isDebug: DEBUG,
   start: () => startSession(),
   reset: () => resetSession(),

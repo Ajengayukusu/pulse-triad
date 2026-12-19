@@ -19,14 +19,14 @@ npm install
 npm run dev      # development server (WebStorm run configuration: "dev (Vite)")
 npm run build    # production build into dist/
 npm run preview  # serve the production build
-npm test         # Vitest unit suite (59 tests)
+npm test         # Vitest unit suite (92 tests)
 ```
 
 Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Gameplay is mouse-only. Sound can be toggled with the SOUND ON/OFF button in the top rail.
 
 **Pause:** Esc or P during a trial freezes the clock (resume / quit overlay). A session left paused for 10 seconds quits to attract on its own.
 
-**Practice:** the PRACTICE entry on the attract screen runs any single trial (FLICK / REACT / TRACK). Practice never writes to the leaderboard and never touches your personal best; its results screen shows that trial's score only.
+**Practice:** the PRACTICE entry on the attract screen runs any single trial (FLICK / REACT / TRACK). Practice never writes to the leaderboard, never touches your personal best, and never records or saves champion pace; its results screen shows that trial's score only. Practice also uses a random course seed (below), so it never reveals the ranked course.
 
 **Settings:** the SETTINGS entry on the attract screen toggles reduced motion and sound. Reduced motion is also switched on automatically when the browser reports `prefers-reduced-motion`; it disables the attract ghost animation, the TRACK trail, and non-essential transitions. Gameplay timing is unchanged.
 
@@ -36,17 +36,31 @@ Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Game
 
 The results screen has a **RESULT CARD** button: it renders a shareable PNG card on-device (composite, grade, title, per-trial breakdown with grades, date) with a QR code back to the live demo, then opens the native share sheet where available or downloads the PNG. QR generation is bundled into the build — no network and no external API, so it works at an offline booth.
 
+## Seeded daily fair course
+
+Every booth session on the same local calendar day is the same course. At session start the course RNGs reset from today's date (mulberry32 streams seeded `YYYY-MM-DD:FLICK` and `YYYY-MM-DD:REACT`, in `src/pace.ts`), so every player that day faces the same sequence of FLICK spawn positions and the same REACT hold durations, signal positions and decoy rolls. FLICK and REACT use separate streams, so how many targets you hit in FLICK can never shift the REACT course you get. The attract screen says it plainly: "Same seeded course for every player today." A new day means a new course. Practice sessions use a random seed instead, so warming up never reveals the ranked course. (Positions are fractions of the arena, so the sequence is the same on any screen size; the absolute pixel coordinates scale with the display.)
+
+## Champion Pace Race
+
+The day's #1 is not just a number on the board, it is a pace to race live. During a booth session the live composite estimate (finished trials plus the current trial scored live, including a live FLICK score during FLICK) is sampled about 4 times per second against elapsed trial seconds. If the saved score ranks #1, those samples are stored as the champion pace. The next players see a live delta chip in the top rail (`+24 vs AAA` / `-11 vs AAA`), the attract screen invites them to "RACE TODAY'S CHAMPION — AAA 812", the results screen calls the finish (beat / behind / dead even), and the leaderboard display's NOW PLAYING strip carries the same delta. If nobody has set a pace today yet, yesterday's champion pace is raced instead, labelled as yesterday's everywhere it appears; a pace older than yesterday is not raced. Clearing today's leaderboard also clears the champion pace. Practice never records or saves pace, and a pace is only stored when a #1 score is actually saved, so beating the champion without saving leaves their pace in place.
+
+## Offline booth (PWA), kiosk mode
+
+Production builds register a service worker (`public/sw.js`, scoped to the app base URL) with a web app manifest and 192/512 icons, so the game can be installed and, after the first successful load, runs fully offline: navigations are network-first with a cached-page fallback, same-origin assets are cache-first, and old cache versions are cleaned up on update. Honest limits: the very first load still needs network, and the Google Fonts stylesheet is cross-origin and not cached, so offline the game falls back to system fonts (gameplay identical). The operator view's **KIOSK MODE** button requests fullscreen plus a screen wake lock (both feature-detected; toggling off, or leaving fullscreen, releases the wake lock), and the leaderboard display has its own fullscreen button.
+
 ## Tests
 
-`npm test` runs the Vitest unit suite: **59 tests, all passing**, covering scoring (per-trial 0-333, composite 0-999 cap, grade boundaries, titles, weakest-skill verdict, median), the session state machine (booth trial order, interstitials, practice routing), the practice zero-write contract, leaderboard behavior (top-10 cap, duplicate-session guard, corrupt-storage tolerance, text export), daily rollover with the Yesterday's Top 3 archive (written exactly once, clock-backwards safe), personal best, operator counters, and settings persistence. The pure flow logic lives in `src/session.ts` so it is testable without a DOM.
+`npm test` runs the Vitest unit suite: **92 tests, all passing**, covering scoring (per-trial 0-333, composite 0-999 cap, grade boundaries, titles, weakest-skill verdict, median), the session state machine (booth trial order, interstitials, practice routing), the practice zero-write contract, leaderboard behavior (top-10 cap, duplicate-session guard, corrupt-storage tolerance, text and CSV export with RFC 4180 quoting), daily rollover with the Yesterday's Top 3 archive (written exactly once, clock-backwards safe), the seeded course RNG (determinism, date seeds, FLICK/REACT stream independence), champion pace (interpolation, delta, save/load, yesterday fallback across month/year boundaries, clear-with-board, rollover keeps yesterday's pace), the operator PIN hash, personal best, operator counters, and settings persistence. The pure flow logic lives in `src/session.ts` and the course/pace math in `src/pace.ts`, so both are testable without a DOM.
 
 ## Leaderboard display (second monitor)
 
-Open `#/display` in a second tab of the same browser and drag it to the second monitor. It shows today's top 10 in large type, a LIVE indicator while the game tab is open, and a NOW PLAYING strip during a session. Under the board it shows a **YESTERDAY'S TOP 3** line: when a new day starts, the previous day's top 3 is archived automatically (written once, at the midnight rollover) and today's board starts empty. When the game tab saves a score, the display updates on its own — no reload, no network. Sync uses BroadcastChannel with a localStorage `storage`-event fallback, so it works fully offline on one machine. Entries whose composite does not recompute from their per-trial scores are not shown.
+Open `#/display` in a second tab of the same browser and drag it to the second monitor (it has a fullscreen button for that monitor). It shows today's top 10 in large type, a LIVE indicator while the game tab is open, and a NOW PLAYING strip during a session, including the live champion-pace delta (for example `NOW PLAYING — FLICK · SCORE 123 · +24 vs AAA`). Under the board it shows a **YESTERDAY'S TOP 3** line: when a new day starts, the previous day's top 3 is archived automatically (written once, at the midnight rollover) and today's board starts empty. When the game tab saves a score, the display updates on its own — no reload, no network. Sync uses BroadcastChannel with a localStorage `storage`-event fallback, so it works fully offline on one machine. Entries whose composite does not recompute from their per-trial scores are not shown.
 
 ## Operator view
 
-Press **Shift+O** anywhere (password-free, Esc or Shift+O closes it). It shows sessions started today, scores saved today, leaderboard size, and the current state, with buttons to copy today's results as plain text (for posting scores at day end), clear today's leaderboard (two-step confirm), toggle booth lock (hides the Practice and Settings entries on the attract screen), and open the leaderboard display.
+Press **Shift+O** anywhere (Esc or Shift+O closes it). It shows sessions started today, scores saved today, leaderboard size, and the current state, with buttons to copy today's results as plain text (for posting scores at day end), **download today's board as CSV**, toggle **kiosk mode** (fullscreen + wake lock), clear today's leaderboard (two-step confirm; also clears the champion pace), toggle booth lock (hides the Practice and Settings entries on the attract screen), and open the leaderboard display.
+
+An **optional operator PIN** (4-12 digits) can be set or changed in the operator panel. When set, Shift+O shows a PIN entry before any stats or actions, and the panel relocks every time it closes. The PIN is stored only as a hash (cyrb53) on this machine. Honest limit: it is a deterrent against casual players opening the panel, not real security; anyone with access to the browser's storage or devtools can remove it, so do not reuse a PIN that protects anything else.
 
 Testing aid: appending `?debug=1` to the URL shortens every timed segment (countdown, trials, interstitials) so the full loop can be exercised in seconds. Debug mode is for testing only and is never used for real scores at an event.
 
@@ -91,13 +105,15 @@ Pulse Triad is developed as a **JetBrains WebStorm** project, and the evidence i
 
 ## Data
 
-Scores are stored only in the browser's localStorage (`pulsetriad.v1.*` keys): today's top 10, yesterday's top 3 archive, a personal best, settings (sound, reduced motion, booth lock), and operator stats (sessions / scores saved today). Nothing is sent anywhere.
+Scores are stored only in the browser's localStorage (`pulsetriad.v1.*` keys): today's top 10, yesterday's top 3 archive, the champion pace samples, a personal best, settings (sound, reduced motion, booth lock), operator stats (sessions / scores saved today), and the optional operator PIN hash. Nothing is sent anywhere.
 
 ## Project layout
 
-- `src/main.ts` — session state machine, arena rendering, the three trials, booth flow, pause, idle auto-reset, practice, operator view
+- `src/main.ts` — session state machine, arena rendering, the three trials, booth flow, pause, idle auto-reset, practice, operator view (CSV export, kiosk mode, PIN gate), service-worker registration
+- `src/pace.ts` — seeded daily course RNG (mulberry32 + date seeds) and champion-pace interpolation/delta (pure functions)
+- `public/sw.js`, `public/manifest.webmanifest`, `public/icons/` — offline PWA shell (network-first navigation, cache-first assets, versioned cleanup)
 - `src/scoring.ts` — shared scoring, grades, titles, weakest-skill verdict (pure functions)
-- `src/store.ts` — localStorage leaderboard, yesterday's top 3 archive (midnight rollover), personal best, operator stats
+- `src/store.ts` — localStorage leaderboard, yesterday's top 3 archive (midnight rollover), champion pace storage, CSV export, operator PIN hash, personal best, operator stats
 - `scripts/` — Playwright QA and asset scripts: `soak.py` (100-session soak), `tuning.py` (difficulty profiles), `make_cover.py` + `cover.html` (cover image)
 - `src/audio.ts` — WebAudio synth (hit, fault, countdown, signal, results sting)
 - `src/settings.ts` — persisted settings and reduced-motion resolution

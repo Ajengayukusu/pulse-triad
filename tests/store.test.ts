@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
-  loadBoard, saveEntry, clearBoard, boardAsText, loadArchive,
+  loadBoard, saveEntry, clearBoard, boardAsText, boardAsCsv, csvField, loadArchive,
   ensureRollover, loadBest, saveBest, loadOpStats,
   countSessionStart, countScoreSaved, setTodayOverrideForTest,
+  saveChampionPace, loadChampionPace, clearChampionPace,
+  hashPin, hasOperatorPin, setOperatorPin, verifyOperatorPin,
   type BoardEntry,
 } from "../src/store";
+import type { ChampionPace } from "../src/pace";
 
 class MemStorage {
   private m = new Map<string, string>();
@@ -128,5 +131,141 @@ describe("personal best and operator stats", () => {
     countSessionStart();
     setTodayOverrideForTest("2026-12-13");
     expect(loadOpStats()).toEqual({ date: "2026-12-13", sessions: 0, saved: 0 });
+  });
+});
+
+describe("champion pace storage", () => {
+  const pace = (date: string): ChampionPace => ({
+    date, initials: "AAA", composite: 812,
+    samples: [{ t: 0, score: 0 }, { t: 45, score: 425 }, { t: 90, score: 812 }],
+  });
+  it("saves and loads today's champion pace", () => {
+    saveChampionPace(pace("2026-12-12"));
+    const loaded = loadChampionPace();
+    expect(loaded?.initials).toBe("AAA");
+    expect(loaded?.composite).toBe(812);
+    expect(loaded?.isYesterday).toBe(false);
+    expect(loaded?.samples).toHaveLength(3);
+  });
+  it("falls back to yesterday's champion, labelled as such", () => {
+    saveChampionPace(pace("2026-12-11"));
+    const loaded = loadChampionPace();
+    expect(loaded?.date).toBe("2026-12-11");
+    expect(loaded?.isYesterday).toBe(true);
+  });
+  it("yesterday fallback crosses month and year boundaries", () => {
+    setTodayOverrideForTest("2027-01-01");
+    saveChampionPace(pace("2026-12-31"));
+    expect(loadChampionPace()?.isYesterday).toBe(true);
+  });
+  it("a pace older than yesterday is not raced", () => {
+    saveChampionPace(pace("2026-12-10"));
+    expect(loadChampionPace()).toBeNull();
+  });
+  it("a future-dated pace is not raced", () => {
+    saveChampionPace(pace("2026-12-13"));
+    expect(loadChampionPace()).toBeNull();
+  });
+  it("clearing the board clears the champion pace", () => {
+    saveEntry(entry("a", 812));
+    saveChampionPace(pace("2026-12-12"));
+    clearBoard();
+    expect(loadBoard()).toEqual([]);
+    expect(loadChampionPace()).toBeNull();
+  });
+  it("clearChampionPace removes only the pace", () => {
+    saveEntry(entry("a", 812));
+    saveChampionPace(pace("2026-12-12"));
+    clearChampionPace();
+    expect(loadChampionPace()).toBeNull();
+    expect(loadBoard()).toHaveLength(1);
+  });
+  it("midnight rollover keeps yesterday's pace raceable", () => {
+    saveEntry(entry("a", 812));
+    saveChampionPace(pace("2026-12-12"));
+    setTodayOverrideForTest("2026-12-13");
+    expect(ensureRollover()).toBe(true);
+    const loaded = loadChampionPace();
+    expect(loaded?.isYesterday).toBe(true);
+    expect(loaded?.initials).toBe("AAA");
+  });
+  it("an empty-samples pace is not stored", () => {
+    saveChampionPace({ date: "2026-12-12", initials: "AAA", composite: 0, samples: [] });
+    expect(loadChampionPace()).toBeNull();
+  });
+  it("corrupt or invalid stored pace loads as null, never throws", () => {
+    storage.setItem("pulsetriad.v1.champion.pace", "{not json");
+    expect(loadChampionPace()).toBeNull();
+    storage.setItem("pulsetriad.v1.champion.pace", JSON.stringify({ date: "2026-12-12", initials: "AAA", composite: "812", samples: [] }));
+    expect(loadChampionPace()).toBeNull();
+  });
+  it("samples are sorted, clamped and junk-filtered on save", () => {
+    saveChampionPace({
+      date: "2026-12-12", initials: "AAA", composite: 812,
+      samples: [
+        { t: 90, score: 5000 },
+        { t: 0, score: -5 },
+        { t: Number.NaN, score: 100 },
+      ],
+    });
+    expect(loadChampionPace()?.samples).toEqual([
+      { t: 0, score: 0 },
+      { t: 90, score: 999 },
+    ]);
+  });
+});
+
+describe("board CSV export", () => {
+  it("renders header and ranked rows", () => {
+    saveEntry(entry("a", 725, "AJE"));
+    saveEntry(entry("b", 800, "BOB"));
+    const lines = boardAsCsv().trimEnd().split("\r\n");
+    expect(lines[0]).toBe("rank,initials,composite,flick,react,track,grade,date,timestamp");
+    expect(lines[1]).toContain("1,BOB,800,");
+    expect(lines[1]).toContain(",2026-12-12,");
+    expect(lines[2]).toContain("2,AJE,725,");
+  });
+  it("empty board is header only", () => {
+    expect(boardAsCsv()).toBe("rank,initials,composite,flick,react,track,grade,date,timestamp\r\n");
+  });
+  it("quotes fields containing commas, quotes and newlines", () => {
+    expect(csvField("plain")).toBe("plain");
+    expect(csvField(42)).toBe("42");
+    expect(csvField("A,B")).toBe('"A,B"');
+    expect(csvField('A"B')).toBe('"A""B"');
+    expect(csvField("A\nB")).toBe('"A\nB"');
+    const weird = { ...entry("x", 100), initials: 'A,"B' };
+    expect(boardAsCsv([weird])).toContain('"A,""B"');
+  });
+});
+
+describe("operator PIN (deterrent, hashed)", () => {
+  it("no PIN by default, and nothing verifies", () => {
+    expect(hasOperatorPin()).toBe(false);
+    expect(verifyOperatorPin("1234")).toBe(false);
+  });
+  it("set, verify, change and remove", () => {
+    setOperatorPin("97531");
+    expect(hasOperatorPin()).toBe(true);
+    expect(verifyOperatorPin("97531")).toBe(true);
+    expect(verifyOperatorPin("97532")).toBe(false);
+    expect(verifyOperatorPin("")).toBe(false);
+    setOperatorPin("2468");
+    expect(verifyOperatorPin("97531")).toBe(false);
+    expect(verifyOperatorPin("2468")).toBe(true);
+    setOperatorPin(null);
+    expect(hasOperatorPin()).toBe(false);
+    expect(verifyOperatorPin("2468")).toBe(false);
+  });
+  it("the stored value is a hash, never the PIN itself", () => {
+    setOperatorPin("97531");
+    const stored = storage.getItem("pulsetriad.v1.operator.pin");
+    expect(stored).toBeTruthy();
+    expect(stored).not.toBe("97531");
+    expect(stored).toBe(hashPin("97531"));
+  });
+  it("hashPin is deterministic and PIN-sensitive", () => {
+    expect(hashPin("1234")).toBe(hashPin("1234"));
+    expect(hashPin("1234")).not.toBe(hashPin("1235"));
   });
 });

@@ -6,6 +6,7 @@ import { loadBoard, loadArchive, ensureRollover, type BoardEntry } from "./store
 import { composite } from "./scoring";
 import { subscribe } from "./sync";
 import { loadSettings, effectiveReducedMotion } from "./settings";
+import { formatPaceDelta } from "./pace";
 
 // An entry is only shown if its composite recomputes exactly from its
 // per-trial scores (cheap tamper evidence against casual localStorage edits).
@@ -61,6 +62,22 @@ export function initDisplay(): void {
     if (ensureRollover()) renderBoard();
   }
 
+  // Fullscreen button for the second monitor. Feature-detected: hidden
+  // where the Fullscreen API is unavailable.
+  const fsBtn = document.getElementById("displayFsBtn") as HTMLButtonElement | null;
+  if (fsBtn) {
+    if (!document.documentElement.requestFullscreen) fsBtn.classList.add("hidden");
+    else {
+      const syncFsLabel = () => { fsBtn.textContent = document.fullscreenElement ? "EXIT FULLSCREEN" : "FULLSCREEN"; };
+      fsBtn.addEventListener("click", () => {
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => { /* already exiting */ });
+        else void document.documentElement.requestFullscreen().catch(() => { /* denied: stay windowed */ });
+      });
+      document.addEventListener("fullscreenchange", syncFsLabel);
+      syncFsLabel();
+    }
+  }
+
   renderBoard();
   checkLive();
   window.setInterval(checkLive, 2000);
@@ -70,8 +87,11 @@ export function initDisplay(): void {
     else if (msg.type === "session-start") {
       setNowPlaying("NOW PLAYING — NEW SESSION");
     } else if (msg.type === "live-score" && msg.payload) {
-      const p = msg.payload as { trial?: string; composite?: number };
-      setNowPlaying(`NOW PLAYING — ${p.trial ?? ""} · SCORE ${String(p.composite ?? 0).padStart(3, "0")}`);
+      const p = msg.payload as { trial?: string; composite?: number; paceDelta?: number | null; paceInitials?: string; paceIsYesterday?: boolean };
+      const pace = typeof p.paceDelta === "number" && p.paceInitials
+        ? ` · ${formatPaceDelta(p.paceDelta, p.paceInitials)}${p.paceIsYesterday ? " (yesterday)" : ""}`
+        : "";
+      setNowPlaying(`NOW PLAYING — ${p.trial ?? ""} · SCORE ${String(p.composite ?? 0).padStart(3, "0")}${pace}`);
     } else if (msg.type === "session-end") {
       window.clearTimeout(nowPlayingTimer);
       nowPlayingTimer = window.setTimeout(() => setNowPlaying(null), 4000);

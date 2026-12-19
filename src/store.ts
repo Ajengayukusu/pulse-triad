@@ -1,6 +1,7 @@
 
 // Local-only leaderboard storage. Nothing leaves the machine.
 import type { Grade } from "./scoring";
+import type { ChampionPace, PaceSample } from "./pace";
 
 export interface BoardEntry {
   initials: string; composite: number; flick: number; react: number; track: number;
@@ -11,6 +12,8 @@ const KEY = BOARD_KEY;
 const ARCHIVE_KEY = "pulsetriad.v1.board.archive";
 const BEST_KEY = "pulsetriad.v1.personal.best";
 const OP_KEY = "pulsetriad.v1.operator";
+const CHAMPION_KEY = "pulsetriad.v1.champion.pace";
+const PIN_KEY = "pulsetriad.v1.operator.pin";
 
 // The board day is the LOCAL calendar day: a booth board rolls over at local
 // midnight, not at UTC midnight.
@@ -87,7 +90,103 @@ export function saveEntry(entry: BoardEntry): { board: BoardEntry[]; rank: numbe
   return { board: top, rank: top.findIndex((e) => e.sessionId === entry.sessionId) + 1 };
 }
 export function clearBoard(): void {
+  // Clearing today's board also clears the champion pace: the pace belongs
+  // to the board's #1, so it must not outlive the board it came from.
+  // (Midnight rollover is different: it archives the board but keeps the
+  // champion pace available as yesterday's pace to race.)
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+  clearChampionPace();
+}
+
+// ---------- Champion pace (see src/pace.ts) ----------
+// Stored only when a saved score ranks #1 on today's board. Loaded for
+// racing: today's champion if there is one, otherwise yesterday's champion
+// labelled as such (isYesterday), otherwise none. A pace older than
+// yesterday (or dated in the future) is not raced.
+export interface LoadedChampionPace extends ChampionPace { isYesterday: boolean; }
+
+function yesterdayOf(dateString: string): string {
+  const [y, m, d] = dateString.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d) - 86400000);
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${dt.getUTCFullYear()}-${mm}-${dd}`;
+}
+function cleanSamples(samples: unknown): PaceSample[] {
+  if (!Array.isArray(samples)) return [];
+  return samples
+    .filter((s): s is PaceSample =>
+      typeof s === "object" && s !== null &&
+      Number.isFinite((s as PaceSample).t) && Number.isFinite((s as PaceSample).score) &&
+      (s as PaceSample).t >= 0)
+    .map((s) => ({ t: s.t, score: Math.max(0, Math.min(999, s.score)) }))
+    .sort((a, b) => a.t - b.t)
+    .slice(0, 1000);
+}
+export function saveChampionPace(pace: ChampionPace): void {
+  const clean: ChampionPace = {
+    date: pace.date,
+    initials: pace.initials,
+    composite: pace.composite,
+    samples: cleanSamples(pace.samples),
+  };
+  if (!clean.samples.length) return; // nothing to race: do not store an empty pace
+  try { localStorage.setItem(CHAMPION_KEY, JSON.stringify(clean)); } catch { /* storage full/blocked: game continues */ }
+}
+export function loadChampionPace(): LoadedChampionPace | null {
+  try {
+    const raw = localStorage.getItem(CHAMPION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ChampionPace>;
+    if (typeof parsed.date !== "string" || typeof parsed.initials !== "string" ||
+        typeof parsed.composite !== "number" || !Number.isFinite(parsed.composite)) return null;
+    const samples = cleanSamples(parsed.samples);
+    if (!samples.length) return null;
+    const t = today();
+    if (parsed.date === t) return { date: parsed.date, initials: parsed.initials, composite: parsed.composite, samples, isYesterday: false };
+    if (parsed.date === yesterdayOf(t)) return { date: parsed.date, initials: parsed.initials, composite: parsed.composite, samples, isYesterday: true };
+    return null; // stale (older than yesterday) or future-dated: not raced
+  } catch { return null; }
+}
+export function clearChampionPace(): void {
+  try { localStorage.removeItem(CHAMPION_KEY); } catch { /* ignore */ }
+}
+
+// ---------- Operator PIN (optional deterrent) ----------
+// The PIN is stored only as a cyrb53 hash, never in plain text. Honest
+// limit: this is a deterrent against casual players opening the operator
+// panel on a booth machine, not real security. Anyone with access to the
+// browser's localStorage / devtools can read or delete the hash, and a short
+// PIN hash can be brute-forced offline. Do not reuse a PIN that protects
+// anything else.
+export function hashPin(pin: string): string {
+  // cyrb53, seeded with a fixed app salt so the stored value is not a bare
+  // hash of a short digit string.
+  let h1 = 0xdeadbeef ^ 0x70756c73; // "puls"
+  let h2 = 0x41c6ce57 ^ 0x65747269; // "etri"
+  for (let i = 0; i < pin.length; i++) {
+    const ch = pin.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+}
+export function hasOperatorPin(): boolean {
+  try { return !!localStorage.getItem(PIN_KEY); } catch { return false; }
+}
+export function setOperatorPin(pin: string | null): void {
+  try {
+    if (pin) localStorage.setItem(PIN_KEY, hashPin(pin));
+    else localStorage.removeItem(PIN_KEY);
+  } catch { /* ignore */ }
+}
+export function verifyOperatorPin(pin: string): boolean {
+  try {
+    const stored = localStorage.getItem(PIN_KEY);
+    return !!stored && stored === hashPin(pin);
+  } catch { return false; }
 }
 
 // Plain-text rendering of today's board, for the operator "Copy results as
@@ -99,6 +198,22 @@ export function boardAsText(): string {
   const lines = board.map((e, i) =>
     `${i + 1}. ${e.initials} · ${String(e.composite).padStart(3, "0")} · ${e.grade} · FLICK ${String(e.flick).padStart(3, "0")} / REACT ${String(e.react).padStart(3, "0")} / TRACK ${String(e.track).padStart(3, "0")}`);
   return [header, ...lines].join("\n");
+}
+
+// CSV rendering of today's board, for the operator "Download CSV" export
+// (spreadsheet-friendly version of boardAsText). Fields containing a comma,
+// quote or newline are quoted with internal quotes doubled (RFC 4180).
+export function csvField(value: string | number): string {
+  const text = String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+export function boardAsCsv(entries: BoardEntry[] = loadBoard()): string {
+  const header = "rank,initials,composite,flick,react,track,grade,date,timestamp";
+  const lines = entries.map((e, i) => [
+    i + 1, e.initials, e.composite, e.flick, e.react, e.track, e.grade,
+    today(), new Date(e.timestamp).toISOString(),
+  ].map(csvField).join(","));
+  return [header, ...lines].join("\r\n") + "\r\n";
 }
 
 // ---------- Operator stats (today only) ----------
