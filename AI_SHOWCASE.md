@@ -203,7 +203,7 @@ What was actually done on 10 Dec 2026, in order:
 After a championship audit against the published Category 3 field, the
 project gained the verification layer its rivals already had:
 
-- **59 Vitest unit tests, all passing** (`npm test`): scoring boundaries
+- **158 Vitest unit tests, all passing** (`npm test`): scoring boundaries
   (per-trial 0-333, composite 0-999 cap, grade thresholds), the session
   state machine extracted into `src/session.ts`, the practice-mode
   zero-write contract, leaderboard top-10 and duplicate-session guard,
