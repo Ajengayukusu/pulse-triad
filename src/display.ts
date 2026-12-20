@@ -8,6 +8,15 @@ import { subscribe } from "./sync";
 import { loadSettings, effectiveReducedMotion } from "./settings";
 import { formatPaceDelta } from "./pace";
 
+// NOW PLAYING watchdog: live scores arrive about 4x/second during trials
+// (gaps are the 3 s countdown and 2 s interstitials). If nothing has
+// arrived for this long, the session is over or the game tab is gone, and
+// the strip must not keep claiming someone is playing.
+export const NOW_PLAYING_TIMEOUT_MS = 7000;
+export function isNowPlayingStale(lastLiveAtMs: number, nowMs: number): boolean {
+  return lastLiveAtMs > 0 && nowMs - lastLiveAtMs > NOW_PLAYING_TIMEOUT_MS;
+}
+
 // An entry is only shown if its composite recomputes exactly from its
 // per-trial scores (cheap tamper evidence against casual localStorage edits).
 function verified(e: BoardEntry): boolean {
@@ -25,7 +34,7 @@ export function initDisplay(): void {
   const yestEl = document.getElementById("yesterdayLine")!;
   let highlightSession: string | null = null;
   let lastHeartbeat = 0;
-  let nowPlayingTimer = 0;
+  let lastLiveAt = 0;
 
   function renderYesterday(): void {
     const archive = loadArchive();
@@ -54,6 +63,10 @@ export function initDisplay(): void {
     else nowEl.classList.add("hidden");
   }
   function checkLive(): void {
+    if (isNowPlayingStale(lastLiveAt, Date.now())) {
+      setNowPlaying(null);
+      lastLiveAt = 0;
+    }
     const fresh = Date.now() - lastHeartbeat < 12000;
     liveEl.textContent = fresh ? "● LIVE" : "● STANDBY";
     liveEl.classList.toggle("on", fresh);
@@ -85,16 +98,20 @@ export function initDisplay(): void {
   subscribe((msg) => {
     if (msg.type === "heartbeat") { lastHeartbeat = msg.ts; checkLive(); }
     else if (msg.type === "session-start") {
+      lastLiveAt = msg.ts;
       setNowPlaying("NOW PLAYING — NEW SESSION");
     } else if (msg.type === "live-score" && msg.payload) {
+      lastLiveAt = msg.ts;
       const p = msg.payload as { trial?: string; composite?: number; paceDelta?: number | null; paceInitials?: string; paceIsYesterday?: boolean };
       const pace = typeof p.paceDelta === "number" && p.paceInitials
         ? ` · ${formatPaceDelta(p.paceDelta, p.paceInitials)}${p.paceIsYesterday ? " (yesterday)" : ""}`
         : "";
       setNowPlaying(`NOW PLAYING — ${p.trial ?? ""} · SCORE ${String(p.composite ?? 0).padStart(3, "0")}${pace}`);
     } else if (msg.type === "session-end") {
-      window.clearTimeout(nowPlayingTimer);
-      nowPlayingTimer = window.setTimeout(() => setNowPlaying(null), 4000);
+      // The session ended (results, practice results, or back to attract):
+      // clear NOW PLAYING immediately, never leave a finished score up.
+      lastLiveAt = 0;
+      setNowPlaying(null);
     } else if (msg.type === "board-updated") {
       const sid = (msg.payload?.sessionId as string | undefined) ?? null;
       if (sid) highlightSession = sid;

@@ -21,7 +21,7 @@ npm install
 npm run dev      # development server (WebStorm run configuration: "dev (Vite)")
 npm run build    # production build into dist/
 npm run preview  # serve the production build
-npm test         # Vitest unit suite (110 tests)
+npm test         # Vitest unit suite (158 tests)
 ```
 
 Open the page, click **CLICK TO PLAY** (or click anywhere, or press Enter). Gameplay is mouse-only. Sound can be toggled with the SOUND ON/OFF button in the top rail.
@@ -58,17 +58,27 @@ The day's #1 is not just a number on the board, it is a pace to race live. Durin
 - Opening a challenge link shows a **BEAT AAA 812** banner on the attract screen, the live chip in the top rail tracks the finish-line target during the trials, and the results screen calls the finish: challenge beaten, missed, or dead even.
 - Editing the initials, score or date in a copied link breaks the checksum and the link is rejected, so a shared score cannot be quietly inflated. Malformed links and impossible dates are rejected too, and the `#/display` leaderboard route is unaffected.
 
+## Counterfactual coach: ONE CHANGE
+
+The results screen does not just grade the run, it replays it. During a booth session the game records the concrete moments that cost points: FLICK targets that were missed, expired unhit, or still standing at the buzzer; REACT fault clicks (early, decoy, too-fast); and TRACK dropout segments where the cursor left the orb after holding it. On the results screen a bounded, deterministic search (`src/coach.ts`) tries single changes to that recorded run (one missed target hit, one fault removed, one dropout recovered, capped at 2.5 seconds of one segment), rescores each candidate with the real scoring functions, and shows the single change worth the most points:
+
+> ONE CHANGE: hit that one FLICK target at 0:07 and you score +14, beating today's champion by 6.
+
+The ending adapts honestly to the situation: beating, matching, or closing on today's (or yesterday's) champion; beating or closing on a personal best when there is no champion to chase; stretching the lead when the player just saved a #1. If no single recorded moment is worth at least 5 points, no coach line is shown and the weakest-skill verdict stands alone. Model limits, stated plainly: this is a scoring-model counterfactual. Every other metric is held fixed, a converted FLICK hit is assumed to land at the player's own average time-to-hit, and a recovered dropout keeps the measured smoothness unchanged. In a real rerun, hitting a target earlier would shift later spawns; the coach prices the moment, it does not simulate the rerun.
+
+FLICK targets also expire: a target not hit within 4 seconds is replaced (the gold ring around it drains as the deadline approaches, and the streak resets), so no single spawn can stall the trial. Spawn placement is HUD-safe by construction: targets are placed clear of the top rail and the profile chip rail on every seeded course and screen size, with regression tests sweeping 180 seeded dates across five viewports (`src/spawn.ts`).
+
 ## Offline booth (PWA), kiosk mode
 
 Production builds register a service worker (`public/sw.js`, scoped to the app base URL) with a web app manifest and 192/512 icons, so the game can be installed and, after the first successful load, runs fully offline: navigations are network-first with a cached-page fallback, same-origin assets are cache-first, and old cache versions are cleaned up on update. Honest limits: the very first load still needs network, and the Google Fonts stylesheet is cross-origin and not cached, so offline the game falls back to system fonts (gameplay identical). The operator view's **KIOSK MODE** button requests fullscreen plus a screen wake lock (both feature-detected; toggling off, or leaving fullscreen, releases the wake lock), and the leaderboard display has its own fullscreen button.
 
 ## Tests
 
-`npm test` runs the Vitest unit suite: **110 tests, all passing**, covering scoring (per-trial 0-333, composite 0-999 cap, grade boundaries, titles, weakest-skill verdict, median), the session state machine (booth trial order, interstitials, practice routing), the practice zero-write contract, leaderboard behavior (top-10 cap, duplicate-session guard, corrupt-storage tolerance, text and CSV export with RFC 4180 quoting), daily rollover with the Yesterday's Top 3 archive (written exactly once, clock-backwards safe), the seeded course RNG (determinism, date seeds, FLICK/REACT stream independence), champion pace (interpolation, delta, save/load, yesterday fallback across month/year boundaries, clear-with-board, rollover keeps yesterday's pace), the champion ghost cursor (interpolation, clamping, sorted and junk-filtered storage, pace-only backward compatibility), challenge links (round-trip, checksum tamper rejection, malformed and impossible-date rejection, verdict), the operator PIN hash, personal best, operator counters, and settings persistence. The pure flow logic lives in `src/session.ts` and the course/pace math in `src/pace.ts`, so both are testable without a DOM.
+`npm test` runs the Vitest unit suite: **158 tests, all passing**, covering scoring (per-trial 0-333, composite 0-999 cap, grade boundaries, titles, weakest-skill verdict, median), the session state machine (booth trial order, interstitials, practice routing), the practice zero-write contract, leaderboard behavior (top-10 cap, duplicate-session guard, corrupt-storage tolerance, text and CSV export with RFC 4180 quoting), daily rollover with the Yesterday's Top 3 archive (written exactly once, clock-backwards safe), the seeded course RNG (determinism, date seeds, FLICK/REACT stream independence), champion pace (interpolation, delta, save/load, yesterday fallback across month/year boundaries, clear-with-board, rollover keeps yesterday's pace), the champion ghost cursor (interpolation, clamping, sorted and junk-filtered storage, pace-only backward compatibility), challenge links (round-trip, checksum tamper rejection, malformed and impossible-date rejection, verdict), the operator PIN hash, personal best, operator counters, settings persistence, HUD-safe spawn placement (180 seeded dates x five viewports, plus target expiry), the counterfactual coach (candidate search, bounded dropout recovery, champion/personal-best wording), the scoring calibration simulation below, and the display NOW PLAYING watchdog. The pure flow logic lives in `src/session.ts` and the course/pace math in `src/pace.ts`, so both are testable without a DOM.
 
 ## Leaderboard display (second monitor)
 
-Open `#/display` in a second tab of the same browser and drag it to the second monitor (it has a fullscreen button for that monitor). It shows today's top 10 in large type, a LIVE indicator while the game tab is open, and a NOW PLAYING strip during a session, including the live champion-pace delta (for example `NOW PLAYING — FLICK · SCORE 123 · +24 vs AAA`). Under the board it shows a **YESTERDAY'S TOP 3** line: when a new day starts, the previous day's top 3 is archived automatically (written once, at the midnight rollover) and today's board starts empty. When the game tab saves a score, the display updates on its own — no reload, no network. Sync uses BroadcastChannel with a localStorage `storage`-event fallback, so it works fully offline on one machine. Entries whose composite does not recompute from their per-trial scores are not shown.
+Open `#/display` in a second tab of the same browser and drag it to the second monitor (it has a fullscreen button for that monitor). It shows today's top 10 in large type, a LIVE indicator while the game tab is open, and a NOW PLAYING strip during a session, including the live champion-pace delta (for example `NOW PLAYING — FLICK · SCORE 123 · +24 vs AAA`). NOW PLAYING clears the moment the session reaches its results screen, and a watchdog clears it if live scores stop arriving (for example if the game tab is closed mid-session), so the board never claims a finished run is still playing. Under the board it shows a **YESTERDAY'S TOP 3** line: when a new day starts, the previous day's top 3 is archived automatically (written once, at the midnight rollover) and today's board starts empty. When the game tab saves a score, the display updates on its own — no reload, no network. Sync uses BroadcastChannel with a localStorage `storage`-event fallback, so it works fully offline on one machine. Entries whose composite does not recompute from their per-trial scores are not shown.
 
 ## Operator view
 
@@ -82,10 +92,10 @@ Testing aid: appending `?debug=1` to the URL shortens every timed segment (count
 
 1. **Attract** — the game plays itself with a ghost cursor. One click starts.
 2. **Countdown** — 3 seconds.
-3. **FLICK (30 s)** — click circular targets as they spawn. Targets shrink from 64 px to 44 px across the trial; in the final quarter, two targets are live at once.
+3. **FLICK (30 s)** — click circular targets as they spawn. Targets shrink from 64 px to 44 px across the trial; in the final quarter, two targets are live at once. A target not hit within 4 seconds expires and is replaced (watch the gold ring drain), and targets never spawn under the HUD rails.
 4. **REACT (30 s)** — wait during the hold state, click the orange ringed diamond the instant it appears. Clicking early, or clicking a striped decoy square, is a fault. Reaction is timed from the rendered signal frame; reactions under 80 ms count as faults.
 5. **TRACK (30 s)** — keep the cursor inside the moving double-ring orb. No clicking.
-6. **Results** — per-trial scores, grades, a weakest-skill verdict, and an optional 3-letter initials entry (skippable) that saves the score to today's local leaderboard. **RUN IT BACK** starts a new session; **DONE** returns to attract with a full clean reset.
+6. **Results** — per-trial scores, grades, a weakest-skill verdict, the ONE CHANGE counterfactual coach line (above), and an optional 3-letter initials entry (skippable) that saves the score to today's local leaderboard. **RUN IT BACK** starts a new session; **DONE** returns to attract with a full clean reset.
 
 Play time is exactly 90 seconds (3 x 30 s), enforced by a hard session timer in the session state machine.
 
@@ -100,6 +110,17 @@ Each trial scores 0–333; the composite is 0–999.
 | TRACK | 80% time-on-target % + 20% smoothness (1.35 − cursor path length ÷ orb path length, clamped) |
 
 **Difficulty tuning (Phase 3, from `scripts/tuning.py` profile data).** Full-length sessions were played by two programmatic profiles — an average player (~340 ms reactions, loose tracking) and a strong player (~195 ms reactions, tight tracking). Before tuning, the average profile scored 402–407 (grade D) and even the strong profile's TRACK capped at 165/333 (C): the REACT zero point graded a normal 340 ms median as D, the TRACK smoothness baseline (1.15) measured ~0.1 even for near-perfect tracking because frame-sampled cursor paths run ~1.07× the orb path, and the orb speed ramp (+60%) held a 20 ms-lag tracker to 60% on-target. Three constants changed, nothing else: REACT zero point 450 → 480 ms (scale 270 → 290 ms), TRACK smoothness baseline 1.15 → 1.35, orb speed ramp +60% → +45%. After tuning: average profile 450 (grade C — FLICK B, REACT C, TRACK D) in its clean run, strong profile 841–846 (grade A — FLICK S, REACT S, TRACK C with smoothness now measuring 0.27–0.30). TRACK's A/S bands are deliberately left for elite human tracking: the tuning bot samples the orb at ~20 ms intervals and is not the ceiling of human play, so softening TRACK further on bot data alone would overfit. The tuning runs are reproducible with `scripts/tuning.py`.
+
+**Calibration simulation (synthetic profiles, reproducible).** Four metric-level player profiles are sampled 2,000 times each from a fixed seed (20261220) and pushed through the real scoring functions (`src/simulation.ts`, asserted in `tests/simulation.test.ts`, which prints this table). Assumptions: a masher clicks about 3 times per second blindly (75-105 shots, 2.5% lucky-hit rate, 25-45 REACT faults, cursor jittering near centre); a random clicker takes 20-40 unaimed shots with slow, faulty reactions and a mostly parked cursor; a casual player lands 58-78% of aimed shots at 460-600 ms, reacts at a 310-380 ms median, and holds the orb 38-58% of the trial; a pro lands 82-95% at 290-380 ms, reacts at a 185-225 ms median, and holds the orb 68-86% with smooth tracking. Honest limits: these are synthetic metric profiles, not human playtest data and not a physics simulation; they verify that the scoring separates play styles, nothing more.
+
+| Profile | FLICK mean | REACT mean | TRACK mean | Composite mean | Median | p10 | p90 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Masher | 21.8 | 0.0 | 21.9 | 43.7 | 42 | 24 | 66 |
+| Random | 10.8 | 0.0 | 18.7 | 29.5 | 28 | 13 | 47 |
+| Casual | 195.9 | 143.8 | 140.1 | 479.8 | 479 | 431 | 529 |
+| Pro | 307.4 | 311.0 | 234.4 | 852.9 | 853 | 824 | 882 |
+
+Mashing and random clicking both land under 5% of the 999 scale (the masher edges out the random clicker only through sheer shot volume), casual play sits mid-scale, and pro play near the top, with no overlap between the casual and pro bands. The test suite asserts these bounds, so a future scoring change that lets mashing pay off fails CI.
 
 Grades per trial (and for the composite, scaled): S ≥ 90%, A ≥ 75%, B ≥ 60%, C ≥ 45%, D below 45% of the trial maximum.
 
@@ -126,6 +147,9 @@ Scores are stored only in the browser's localStorage (`pulsetriad.v1.*` keys): t
 - `src/main.ts` — session state machine, arena rendering, the three trials, booth flow, pause, idle auto-reset, practice, operator view (CSV export, kiosk mode, PIN gate), service-worker registration
 - `src/pace.ts` — seeded daily course RNG (mulberry32 + date seeds), champion-pace interpolation/delta and champion ghost cursor interpolation (pure functions)
 - `src/challenge.ts` — shareable challenge link encode/decode with checksum validation (pure functions)
+- `src/coach.ts` — counterfactual ONE CHANGE coach: recorded run moments, bounded single-change search over the real scoring functions (pure functions)
+- `src/spawn.ts` — HUD-safe target placement and FLICK target expiry (pure functions)
+- `src/simulation.ts` — deterministic scoring calibration simulation over synthetic player profiles
 - `public/sw.js`, `public/manifest.webmanifest`, `public/icons/` — offline PWA shell (network-first navigation, cache-first assets, versioned cleanup)
 - `src/scoring.ts` — shared scoring, grades, titles, weakest-skill verdict (pure functions)
 - `src/store.ts` — localStorage leaderboard, yesterday's top 3 archive (midnight rollover), champion pace storage, CSV export, operator PIN hash, personal best, operator stats

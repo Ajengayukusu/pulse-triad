@@ -135,3 +135,26 @@ body.reduced-motion .stamp{transform:none;}
 #challengeResultLine:empty{min-height:0; margin-top:0;}
 #challengeBtn{background:var(--gold); color:var(--ink); border:3px solid var(--ink); border-radius:999px; padding:10px 20px; font-weight:800; letter-spacing:.06em; cursor:pointer;}
 .results-actions{flex-wrap:wrap;}
+
+/* ---------- Counterfactual coach + HUD click-through ---------- */
+#coachLine{margin-top:12px; font-weight:800; font-size:16px; line-height:1.45; background:#FFF3C4; border:3px solid var(--ink); border-radius:14px; padding:10px 16px; box-shadow:3px 3px 0 var(--ink);}
+#profileRail{pointer-events:none;}
+#rail{pointer-events:none;}
+#muteBtn{pointer-events:auto;}
+
+/* ---------- Results card fits a 720p booth screen without scrolling ---------- */
+#results{padding:12px;}
+.results-card{padding:16px 26px 18px;}
+.final-grade-ring{width:84px; height:84px; border-width:7px;}
+#finalGrade{width:62px; height:62px; font-size:36px;}
+#finalScore{font-size:52px; margin-top:4px; line-height:1.05;}
+#breakdown{margin-top:12px; flex-wrap:nowrap;}
+.break-cell{flex:1 1 0; min-width:0; padding:8px 10px;}
+.break-cell .s{font-size:24px;}
+.break-cell .m{font-size:11px;}
+#verdict{margin-top:12px;}
+#coachLine{margin-top:10px; padding:8px 14px;}
+#saveRow{margin-top:12px;}
+.results-actions{margin-top:10px;}
+#boardMini{margin-top:10px;}
+@media (max-width:640px){ #breakdown{flex-wrap:wrap;} .break-cell{flex:1 1 30%;} }

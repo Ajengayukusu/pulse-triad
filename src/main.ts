@@ -9,6 +9,8 @@ import { publish } from "./sync";
 import { initDisplay } from "./display";
 import { downloadResultCard } from "./resultcard";
 import { isTimedState, nextAfterTrial, persistsScores, type State, type TrialName, type SessionMode } from "./session";
+import { placeTargetInArena, flickTargetExpired, FLICK_TARGET_TTL_MS, type HudRect } from "./spawn";
+import { coachAdvice, emptyRunEvents, type CoachAdvice, type CoachInput, type RunEvents } from "./coach";
 
 // ---------- Offline PWA: production builds only, scoped to the base URL
 // ("/" locally, "/pulse-triad/" on GitHub Pages). See public/sw.js. ----------
@@ -43,6 +45,7 @@ const IDLE_MS = DEBUG ? 5000 : 60000;          // any non-attract screen idle ->
 const INITIALS_MS = DEBUG ? 2500 : 15000;      // results: initials entry auto-skips
 const RESULTS_RETURN_MS = DEBUG ? 6000 : 30000; // results: idle -> attract
 const PAUSE_QUIT_MS = DEBUG ? 2500 : 10000;    // paused session auto-quits to attract
+const FLICK_TTL_MS = DEBUG ? 1200 : FLICK_TARGET_TTL_MS; // unhit FLICK target expires, fresh one spawns
 
 const TRIAL_NAMES = ["FLICK", "REACT", "TRACK"] as const;
 
@@ -117,6 +120,14 @@ let operatorOpen = false;
 let operatorUnlocked = false; // PIN gate: relocks every time the panel closes
 let opClearArmUntil = 0;
 let lastLivePublish = 0;
+// Counterfactual coach (src/coach.ts): the costly moments of this run,
+// recorded as they happen and searched on the results screen.
+let runEvents: RunEvents = emptyRunEvents();
+let lastCoachInput: CoachInput | null = null;
+let lastCoachAdvice: CoachAdvice | null = null;
+function recordEvent<T>(list: T[], event: T): void {
+  if (list.length < 80) list.push(event); // bounded search, bounded memory
+}
 // Seeded daily course (see src/pace.ts): separate FLICK / REACT streams so
 // FLICK performance can never shift the REACT course. Booth sessions reset
 // both from today's date; practice uses random seeds and so never reveals
@@ -167,7 +178,7 @@ window.addEventListener("hashchange", () => {
 interface FlickTarget { x: number; y: number; r: number; born: number; }
 interface FlickState { targets: FlickTarget[]; hits: number; shots: number; streak: number; bestStreak: number; hitTimes: number[]; }
 interface ReactState { phase: "hold" | "signal" | "decoy" | "pause"; phaseAt: number; holdDur: number; signalAt: number; times: number[]; faults: number; rounds: number; best: number; x: number; y: number; }
-interface TrackState { onTime: number; totalTime: number; longestHold: number; curHold: number; cursorPath: number; orbPath: number; lastOrb: { x: number; y: number } | null; lastCursor: { x: number; y: number } | null; trail: Array<{ x: number; y: number; t: number }>; }
+interface TrackState { onTime: number; totalTime: number; longestHold: number; curHold: number; cursorPath: number; orbPath: number; lastOrb: { x: number; y: number } | null; lastCursor: { x: number; y: number } | null; trail: Array<{ x: number; y: number; t: number }>; wasOn: boolean; hasHeld: boolean; dropoutStartMs: number | null; }
 
 function newFlick(): FlickState { return { targets: [], hits: 0, shots: 0, streak: 0, bestStreak: 0, hitTimes: [] }; }
 // Blank REACT state. The first hold (duration + position) is drawn from the
@@ -179,7 +190,7 @@ function beginReactTrial(now: number): void {
   react = newReact();
   startReactHold(adjNow(now));
 }
-function newTrack(): TrackState { return { onTime: 0, totalTime: 0, longestHold: 0, curHold: 0, cursorPath: 0, orbPath: 0, lastOrb: null, lastCursor: null, trail: [] }; }
+function newTrack(): TrackState { return { onTime: 0, totalTime: 0, longestHold: 0, curHold: 0, cursorPath: 0, orbPath: 0, lastOrb: null, lastCursor: null, trail: [], wasOn: false, hasHeld: false, dropoutStartMs: null }; }
 
 function setState(next: State, dur = 0): void {
   state = next; stateStart = adjNow(); stateDur = dur;
@@ -312,6 +323,9 @@ function resetSession(): void {
   sessionMode = "booth";
   paused = false; pauseAccum = 0;
   attractTarget = pickAttractTarget();
+  runEvents = emptyRunEvents();
+  lastCoachInput = null;
+  lastCoachAdvice = null;
   paceSamples = [];
   ghostSamples = [];
   hideAllPanels();
@@ -327,6 +341,9 @@ function startSession(): void {
   sessionMode = "booth";
   resetCourseRng("booth"); // same seeded course for every player today
   refreshChampion(); // snapshot the pace being raced this session
+  runEvents = emptyRunEvents();
+  lastCoachInput = null;
+  lastCoachAdvice = null;
   paceSamples = [{ t: 0, score: 0 }];
   lastPaceSampleAt = 0;
   ghostSamples = [];
@@ -349,6 +366,9 @@ function startPractice(trial: TrialName): void {
   synth.unlock();
   sessionMode = "practice";
   resetCourseRng("practice"); // random seed: practice never reveals the ranked course
+  runEvents = emptyRunEvents();
+  lastCoachInput = null;
+  lastCoachAdvice = null;
   paceSamples = []; // practice never records or saves pace
   ghostSamples = []; // practice never records or saves the ghost either
   practiceTrial = trial;
@@ -376,6 +396,7 @@ function showPracticeResults(): void {
   showOverlay(null);
   $("practiceResults").classList.remove("hidden");
   setState("PRACTICE_RESULTS");
+  publish("session-end"); // trials are done: NOW PLAYING clears on the display
 }
 
 // ---------- Pause (Esc / P during a trial): the adjusted clock freezes. ----------
@@ -451,7 +472,23 @@ function tryUnlockOperator(): void {
     entry.focus();
   }
 }
+// Close the coach event record at a trial buzzer: FLICK targets still
+// standing (given a fair chance to be hit) and an open TRACK dropout.
+function closeTrialEvents(now: number): void {
+  if (state === "FLICK") {
+    for (const t of flick.targets) {
+      if (adjNow(now) - t.born >= 700) {
+        recordEvent(runEvents.flickMisses, { kind: "unhit-at-end" as const, atMs: elapsedInState(now) });
+      }
+    }
+  } else if (state === "TRACK" && track.dropoutStartMs !== null) {
+    const endMs = elapsedInState(now);
+    recordEvent(runEvents.trackDropouts, { startMs: track.dropoutStartMs, durationMs: endMs - track.dropoutStartMs });
+    track.dropoutStartMs = null;
+  }
+}
 function finishTrial(now: number): void {
+  closeTrialEvents(now);
   if (sessionMode === "practice") {
     if (state === "FLICK") { scores.flick = scoreFlick(flickMetrics()); setChip("chipFlick", scores.flick); }
     else if (state === "REACT") { scores.react = scoreReact(reactMetrics()); setChip("chipReact", scores.react); }
@@ -512,8 +549,26 @@ function showResults(): void {
     ["TRACK", scores.track, `${Math.round(tm.onTargetPct)}% on target · ${tm.smoothness.toFixed(2)} smooth`],
   ].map(([t, s, m]) => `<div class="break-cell"><div class="t">${t} — ${gradeForScore(Number(s))}</div><div class="s">${String(s).padStart(3, "0")}</div><div class="m">${m}</div></div>`).join("");
   $("verdict").textContent = weakestVerdict(scores.flick, scores.react, scores.track);
-  const best = loadBest();
+  const best = loadBest(); // personal best from before this run
   $("rankLine").textContent = total > best && best > 0 ? "New personal best!" : "";
+  // Counterfactual coach: search this run's recorded moments for the one
+  // change worth the most points. No meaningful change, no line: the
+  // weakest-skill verdict above stands alone.
+  lastCoachInput = {
+    flick: fm, react: rm, track: tm, trackTotalMs: track.totalTime,
+    events: {
+      flickMisses: [...runEvents.flickMisses],
+      reactFaults: [...runEvents.reactFaults],
+      trackDropouts: [...runEvents.trackDropouts],
+    },
+    context: {
+      champion: champion
+        ? { initials: champion.initials, composite: champion.composite, isYesterday: champion.isYesterday }
+        : null,
+      personalBest: best,
+    },
+  };
+  renderCoach(false);
   // Champion pace verdict against the pace raced this session.
   const paceLine = $("paceResultLine");
   if (!champion) paceLine.textContent = "No champion pace yet — save a #1 score to set the pace.";
@@ -539,11 +594,27 @@ function showResults(): void {
   }
   $("challengeBtn").textContent = "COPY CHALLENGE LINK";
   if (persistsScores(sessionMode)) saveBest(total);
+  $("saveRow").classList.remove("hidden");
   initialsSkipped = false;
   const input = $("initials") as HTMLInputElement; input.value = ""; input.disabled = false;
   ($("saveBtn") as HTMLButtonElement).disabled = false;
   renderBoardMini(null);
   synth.sting();
+  publish("session-end"); // trials are done: NOW PLAYING clears on the display
+}
+// Render (or re-render after a #1 save) the ONE CHANGE coach line.
+function renderCoach(alreadyChampion: boolean): void {
+  const line = $("coachLine");
+  lastCoachAdvice = lastCoachInput
+    ? coachAdvice({ ...lastCoachInput, context: { ...lastCoachInput.context, alreadyChampion } })
+    : null;
+  if (lastCoachAdvice) {
+    line.textContent = lastCoachAdvice.text;
+    line.classList.remove("hidden");
+  } else {
+    line.textContent = "";
+    line.classList.add("hidden");
+  }
 }
 function renderTop3(): void {
   const board = loadBoard().slice(0, 3);
@@ -562,23 +633,37 @@ function saveScore(): void {
   // A saved #1 becomes the new champion pace for everyone after them.
   // (Only on save, only at rank 1, booth only: saveScore already guards
   // persistsScores, and practice never records samples.)
+  let paceSaved = false;
   if (rank === 1 && paceSamples.length) {
     saveChampionPace({
       date: todayString(), initials: input, composite: total, samples: paceSamples,
       ...(ghostSamples.length ? { ghost: ghostSamples } : {}),
     });
+    paceSaved = true;
     refreshChampion();
+  }
+  if (paceSaved) {
+    // The results screen must tell the truth immediately: the pace (and
+    // ghost) are stored now, so "No champion pace yet" would be stale,
+    // and the coach line must aim at the personal best, not at yourself.
+    $("paceResultLine").textContent = ghostSamples.length
+      ? "You set today's champion pace. Next players race your ghost cursor."
+      : "You set today's champion pace.";
+    renderCoach(true);
   }
   countScoreSaved();
   publish("board-updated", { sessionId });
   ($("saveBtn") as HTMLButtonElement).disabled = true;
   ($("initials") as HTMLInputElement).disabled = true;
+  $("saveRow").classList.add("hidden"); // saved: initials entry is done
   $("rankLine").textContent = rank > 0 ? `You are #${rank} today.` : "Saved to today's board.";
   renderBoardMini(sessionId);
 }
 
 // ---------- Input ----------
-canvas.addEventListener("pointermove", (e) => {
+// On window, not canvas: the cursor keeps tracking while it crosses HUD
+// chips instead of freezing at the chip edge mid-TRACK.
+window.addEventListener("pointermove", (e) => {
   pointer.x = e.clientX; pointer.y = e.clientY;
   const now = performance.now();
   if (now - lastMoveMark > 400) { lastMoveMark = now; markActivity(now); }
@@ -828,14 +913,23 @@ window.addEventListener("keydown", (e) => {
 });
 
 // ---------- FLICK ----------
+// Live HUD geometry (top rail + profile chip rail) so spawns can be kept
+// clear of it. Measured per spawn: cheap, and always current after resize.
+function hudRects(): HudRect[] {
+  return [$("rail"), $("profileRail")].map((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+}
 function spawnFlickTarget(now: number): void {
   const prog = trialProgress(now);
   const r = 64 - 20 * prog;
-  const margin = r + 16;
-  // Seeded course: spawn positions come from the daily FLICK stream, so
-  // every booth player today sees the same sequence of positions.
-  const t: FlickTarget = { x: margin + flickRng() * Math.max(10, W - margin * 2), y: 90 + margin + flickRng() * Math.max(10, H - 90 - margin * 2), r, born: now };
-  flick.targets.push(t);
+  // Seeded course: spawn positions come from the daily FLICK stream (two
+  // draws per spawn), so every booth player today sees the same sequence.
+  // Placement is HUD-safe: a target never spawns under the rail or the
+  // profile chips, where it would be occluded and its clicks eaten.
+  const pos = placeTargetInArena(flickRng(), flickRng(), { width: W, height: H }, r, hudRects());
+  flick.targets.push({ x: pos.x, y: pos.y, r, born: now });
 }
 function flickClick(): void {
   const now = adjNow();
@@ -846,11 +940,24 @@ function flickClick(): void {
     flick.hits++; flick.streak++; flick.bestStreak = Math.max(flick.bestStreak, flick.streak);
     flick.hitTimes.push(now - t.born);
     synth.hit();
-  } else { flick.streak = 0; synth.miss(); }
+  } else {
+    flick.streak = 0; synth.miss();
+    recordEvent(runEvents.flickMisses, { kind: "missed-shot" as const, atMs: elapsedInState(performance.now()) });
+  }
 }
 function updateFlick(now: number, dt: number): void {
   void dt;
   const t = adjNow(now);
+  // Unhit targets expire: no single spawn can stall the trial, and the
+  // expiry is recorded as a coachable missed moment.
+  const alive: FlickTarget[] = [];
+  for (const target of flick.targets) {
+    if (flickTargetExpired(target.born, t, FLICK_TTL_MS)) {
+      flick.streak = 0;
+      recordEvent(runEvents.flickMisses, { kind: "expired" as const, atMs: elapsedInState(now) });
+    } else alive.push(target);
+  }
+  flick.targets = alive;
   const want = trialProgress(now) > 0.75 ? 2 : 1;
   while (flick.targets.length < want) spawnFlickTarget(t);
 }
@@ -858,11 +965,15 @@ function updateFlick(now: number, dt: number): void {
 // ---------- REACT ----------
 function reactClick(): void {
   const now = adjNow();
-  if (react.phase === "hold" || react.phase === "pause") { react.faults++; synth.fault(); startReactHold(now); return; }
-  if (react.phase === "decoy") { react.faults++; synth.fault(); startReactHold(now); return; }
+  const fault = (kind: "early" | "decoy" | "too-fast") => {
+    react.faults++; synth.fault();
+    recordEvent(runEvents.reactFaults, { kind, atMs: elapsedInState(performance.now()) });
+  };
+  if (react.phase === "hold" || react.phase === "pause") { fault("early"); startReactHold(now); return; }
+  if (react.phase === "decoy") { fault("decoy"); startReactHold(now); return; }
   if (react.phase === "signal") {
     const rt = now - react.signalAt;
-    if (rt < 80) { react.faults++; synth.fault(); }
+    if (rt < 80) { fault("too-fast"); }
     else { react.times.push(rt); react.best = Math.min(react.best, rt); react.rounds++; synth.signal(); }
     startReactHold(now);
   }
@@ -872,8 +983,11 @@ function startReactHold(now: number): void {
   // Seeded course: hold duration and signal position come from the daily
   // REACT stream, same sequence for every booth player today.
   react.holdDur = REACT_HOLD_MIN + reactRng() * REACT_HOLD_SPAN;
-  react.x = 140 + reactRng() * Math.max(10, W - 280);
-  react.y = 160 + reactRng() * Math.max(10, H - 280);
+  // Same HUD-safe placement as FLICK (radius covers the diamond and its
+  // label), still exactly two draws from the seeded REACT stream.
+  const pos = placeTargetInArena(reactRng(), reactRng(), { width: W, height: H }, 70, hudRects());
+  react.x = pos.x;
+  react.y = pos.y;
 }
 function updateReact(now: number): void {
   const t = adjNow(now);
@@ -913,6 +1027,19 @@ function updateTrack(now: number, dt: number): void {
   const on = Math.hypot(pointer.x - orb.x, pointer.y - orb.y) <= 58;
   if (on) { track.onTime += dt; track.curHold += dt; track.longestHold = Math.max(track.longestHold, track.curHold); }
   else track.curHold = 0;
+  // Coach dropout segments: off the orb after having held it. The opening
+  // approach (before the first hold) is not a dropout.
+  const elapsedMs = elapsedInState(now);
+  if (on) {
+    if (track.dropoutStartMs !== null) {
+      recordEvent(runEvents.trackDropouts, { startMs: track.dropoutStartMs, durationMs: elapsedMs - track.dropoutStartMs });
+      track.dropoutStartMs = null;
+    }
+    track.hasHeld = true;
+  } else if (track.hasHeld && track.wasOn && track.dropoutStartMs === null) {
+    track.dropoutStartMs = elapsedMs;
+  }
+  track.wasOn = on;
   const tt = adjNow(now);
   track.trail.push({ x: orb.x, y: orb.y, t: tt });
   while (track.trail.length && tt - track.trail[0].t > 450) track.trail.shift();
@@ -1047,7 +1174,15 @@ function render(now: number): void {
       ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 12, 0, Math.PI * 2); ctx.fillStyle = `rgba(18,33,46,${alpha})`; ctx.fill();
     }
   } else if (state === "FLICK") {
-    for (const t of flick.targets) drawTarget(t.x, t.y, t.r, "#1B7FE0");
+    for (const t of flick.targets) {
+      drawTarget(t.x, t.y, t.r, "#1B7FE0");
+      // Expiry ring: the gold arc drains as the target ages, so the
+      // deadline is visible before the target is replaced.
+      const remain = Math.max(0, Math.min(1, 1 - (adjNow(now) - t.born) / FLICK_TTL_MS));
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r + 7, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
+      ctx.strokeStyle = "#F2B705"; ctx.lineWidth = 5; ctx.stroke();
+    }
   } else if (state === "REACT") {
     ctx.font = "800 30px Archivo, Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#12212E";
     if (react.phase === "hold") ctx.fillText("WAIT…", W / 2, 130);
@@ -1174,7 +1309,14 @@ requestAnimationFrame(loop);
 (window as unknown as { __PULSE__: unknown }).__PULSE__ = {
   getState: () => state,
   getScores: () => ({ ...scores }),
-  getFlickTargets: () => flick.targets.map((t) => ({ x: t.x, y: t.y, r: t.r })),
+  getFlickTargets: () => flick.targets.map((t) => ({ x: t.x, y: t.y, r: t.r, expiresInMs: Math.max(0, FLICK_TTL_MS - (adjNow() - t.born)) })),
+  getHudRects: () => hudRects(),
+  getRunEvents: () => ({
+    flickMisses: [...runEvents.flickMisses],
+    reactFaults: [...runEvents.reactFaults],
+    trackDropouts: [...runEvents.trackDropouts],
+  }),
+  getCoachAdvice: () => lastCoachAdvice,
   getFlickMetrics: () => flickMetrics(),
   getReactState: () => ({ phase: react.phase, x: react.x, y: react.y, faults: react.faults, rounds: react.rounds }),
   getMode: () => sessionMode,
