@@ -622,7 +622,7 @@ function renderTop3(): void {
 }
 function renderBoardMini(highlightSession: string | null): void {
   const board = loadBoard();
-  $("boardMini").innerHTML = board.length ? `<strong>Today's Board</strong><table>${board.map((e) => `<tr${e.sessionId === highlightSession ? ' style="background:#FFF3C4;font-weight:700"' : ""}><td>${e.initials}</td><td>${String(e.composite).padStart(3, "0")}</td><td>${e.grade}</td></tr>`).join("")}</table>` : "";
+  $("boardMini").innerHTML = board.length ? `<strong>Today's Board</strong><table>${board.map((e) => `<tr${e.sessionId === highlightSession ? ' style="background:#FFF0B8;font-weight:700"' : ""}><td>${e.initials}</td><td>${String(e.composite).padStart(3, "0")}</td><td>${e.grade}</td></tr>`).join("")}</table>` : "";
 }
 function saveScore(): void {
   if (savedThisSession || state !== "RESULTS" || !persistsScores(sessionMode)) return;
@@ -1092,27 +1092,27 @@ function updateAttract(now: number): void {
 // ---------- Render ----------
 function drawTarget(x: number, y: number, r: number, color: string): void {
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
-  ctx.lineWidth = 4; ctx.strokeStyle = "#12212E"; ctx.stroke();
+  ctx.lineWidth = 4; ctx.strokeStyle = "#1D0B33"; ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
 }
 function drawDiamond(x: number, y: number, s: number, color: string): void {
   ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
-  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#12212E"; ctx.stroke();
+  ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#1D0B33"; ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, s * 0.3, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
 }
 function drawDecoy(x: number, y: number, s: number): void {
   ctx.save(); ctx.beginPath(); ctx.rect(x - s, y - s, s * 2, s * 2); ctx.clip();
   ctx.fillStyle = "#fff"; ctx.fillRect(x - s, y - s, s * 2, s * 2);
-  ctx.strokeStyle = "#E5484D"; ctx.lineWidth = 7;
+  ctx.strokeStyle = "#FF3355"; ctx.lineWidth = 7;
   for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(x + i * 22 - 30, y + s); ctx.lineTo(x + i * 22 + 30, y - s); ctx.stroke(); }
   ctx.restore();
-  ctx.lineWidth = 4; ctx.strokeStyle = "#12212E"; ctx.strokeRect(x - s, y - s, s * 2, s * 2);
-  ctx.fillStyle = "#12212E"; ctx.font = "800 22px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillText("✕", x, y + 8);
+  ctx.lineWidth = 4; ctx.strokeStyle = "#1D0B33"; ctx.strokeRect(x - s, y - s, s * 2, s * 2);
+  ctx.fillStyle = "#1D0B33"; ctx.font = "800 22px Chakra Petch, sans-serif"; ctx.textAlign = "center"; ctx.fillText("✕", x, y + 8);
 }
 function drawCrosshair(): void {
   if (pointer.x < 0 || state === "ATTRACT" || state === "RESULTS") return;
-  ctx.strokeStyle = "#12212E"; ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#FFF6E9"; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 13, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(pointer.x - 20, pointer.y); ctx.lineTo(pointer.x - 6, pointer.y);
@@ -1140,61 +1140,61 @@ function drawChampionGhost(now: number): void {
       if (!past) continue;
       ctx.beginPath();
       ctx.arc(past.x * W, past.y * H, 16 - i * 1.8, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(242,183,5,${0.30 - i * 0.04})`;
+      ctx.fillStyle = `rgba(255,197,61,${0.30 - i * 0.04})`;
       ctx.fill();
     }
   }
   ctx.beginPath(); ctx.arc(gx, gy, 18, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(242,183,5,0.28)"; ctx.fill();
-  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(18,33,46,0.65)"; ctx.stroke();
+  ctx.fillStyle = "rgba(255,197,61,0.28)"; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = "rgba(29,11,51,0.65)"; ctx.stroke();
   ctx.beginPath(); ctx.arc(gx, gy, 4, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(18,33,46,0.65)"; ctx.fill();
+  ctx.fillStyle = "rgba(29,11,51,0.65)"; ctx.fill();
   // Initials label above the ring.
-  ctx.font = "800 13px Inter, sans-serif"; ctx.textAlign = "center";
+  ctx.font = "800 13px Chakra Petch, sans-serif"; ctx.textAlign = "center";
   const label = champion.initials;
   const labelW = ctx.measureText(label).width + 16;
   const labelY = Math.max(76, gy - 44);
   ctx.fillStyle = "rgba(255,255,255,0.85)";
   ctx.beginPath(); ctx.roundRect(gx - labelW / 2, labelY - 14, labelW, 20, 10); ctx.fill();
-  ctx.lineWidth = 2; ctx.strokeStyle = "rgba(18,33,46,0.65)"; ctx.stroke();
-  ctx.fillStyle = "rgba(18,33,46,0.85)";
+  ctx.lineWidth = 2; ctx.strokeStyle = "rgba(29,11,51,0.65)"; ctx.stroke();
+  ctx.fillStyle = "rgba(29,11,51,0.85)";
   ctx.fillText(label, gx, labelY + 1);
   ctx.restore();
 }
 function render(now: number): void {
   ctx.clearRect(0, 0, W, H);
   // subtle sky rings backdrop
-  ctx.strokeStyle = "rgba(27,127,224,0.08)"; ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(200,245,66,0.10)"; ctx.lineWidth = 2;
   for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(W / 2, H / 2 + 30, i * 150, 0, Math.PI * 2); ctx.stroke(); }
   if (state === "ATTRACT") {
-    drawTarget(attractTarget.x, attractTarget.y, attractTarget.r, "#1B7FE0");
+    drawTarget(attractTarget.x, attractTarget.y, attractTarget.r, "#00C2FF");
     if (!reducedMotion) {
       const z = attractTextZone();
       const alpha = inZone(ghost.x, ghost.y, z) ? 0.08 : 0.75; // fade out behind the text block
-      ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 12, 0, Math.PI * 2); ctx.fillStyle = `rgba(18,33,46,${alpha})`; ctx.fill();
+      ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 12, 0, Math.PI * 2); ctx.fillStyle = `rgba(255,246,233,${alpha})`; ctx.fill();
     }
   } else if (state === "FLICK") {
     for (const t of flick.targets) {
-      drawTarget(t.x, t.y, t.r, "#1B7FE0");
+      drawTarget(t.x, t.y, t.r, "#00C2FF");
       // Expiry ring: the gold arc drains as the target ages, so the
       // deadline is visible before the target is replaced.
       const remain = Math.max(0, Math.min(1, 1 - (adjNow(now) - t.born) / FLICK_TTL_MS));
       ctx.beginPath();
       ctx.arc(t.x, t.y, t.r + 7, -Math.PI / 2, -Math.PI / 2 + remain * Math.PI * 2);
-      ctx.strokeStyle = "#F2B705"; ctx.lineWidth = 5; ctx.stroke();
+      ctx.strokeStyle = "#FFC53D"; ctx.lineWidth = 5; ctx.stroke();
     }
   } else if (state === "REACT") {
-    ctx.font = "800 30px Archivo, Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#12212E";
+    ctx.font = "800 30px Russo One, Chakra Petch, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#FFF6E9";
     if (react.phase === "hold") ctx.fillText("WAIT…", W / 2, 130);
-    else if (react.phase === "signal") { drawDiamond(react.x, react.y, 52, "#FF7A1A"); ctx.fillStyle = "#12212E"; ctx.fillText("CLICK!", react.x, react.y - 78); }
+    else if (react.phase === "signal") { drawDiamond(react.x, react.y, 52, "#FF4D6D"); ctx.fillStyle = "#FFF6E9"; ctx.fillText("CLICK!", react.x, react.y - 78); }
     else if (react.phase === "decoy") { drawDecoy(react.x, react.y, 46); ctx.fillText("DON'T CLICK", react.x, react.y - 78); }
   } else if (state === "TRACK") {
     const orb = orbPos(now);
     ctx.beginPath();
     track.trail.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
-    ctx.strokeStyle = "rgba(0,168,143,0.45)"; ctx.lineWidth = 5; ctx.stroke();
-    ctx.beginPath(); ctx.arc(orb.x, orb.y, 58, 0, Math.PI * 2); ctx.strokeStyle = "#00A88F"; ctx.lineWidth = 4; ctx.stroke();
-    ctx.beginPath(); ctx.arc(orb.x, orb.y, 40, 0, Math.PI * 2); ctx.fillStyle = "#00A88F"; ctx.fill(); ctx.strokeStyle = "#12212E"; ctx.stroke();
+    ctx.strokeStyle = "rgba(47,230,167,0.5)"; ctx.lineWidth = 5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(orb.x, orb.y, 58, 0, Math.PI * 2); ctx.strokeStyle = "#2FE6A7"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.beginPath(); ctx.arc(orb.x, orb.y, 40, 0, Math.PI * 2); ctx.fillStyle = "#2FE6A7"; ctx.fill(); ctx.strokeStyle = "#1D0B33"; ctx.stroke();
   }
   drawChampionGhost(now);
   drawCrosshair();
@@ -1203,7 +1203,7 @@ function render(now: number): void {
   if (timed.includes(state)) {
     const total = state === "COUNTDOWN" ? COUNTDOWN_MS : state.startsWith("INTER") ? INTER_MS : TRIAL_MS;
     $("timebar").style.width = `${Math.max(0, 100 - (elapsedInState(now) / total) * 100)}%`;
-    ($("timebar") as HTMLElement).style.background = state.includes("REACT") ? "#FF7A1A" : state === "TRACK" ? "#00A88F" : "#1B7FE0";
+    ($("timebar") as HTMLElement).style.background = state.includes("REACT") ? "#FF4D6D" : state === "TRACK" ? "#2FE6A7" : "#00C2FF";
   } else $("timebar").style.width = "100%";
   if (state === "COUNTDOWN") {
     const remain = Math.max(1, Math.ceil((COUNTDOWN_MS - elapsedInState(now)) / (COUNTDOWN_MS / 3)));

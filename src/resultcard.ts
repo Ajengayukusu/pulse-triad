@@ -22,12 +22,12 @@ export interface ResultCardData {
   urlLabel?: string;
 }
 
-const INK = "#12212E";
-const PAPER = "#EAF4FB";
-const BLUE = "#1D7FE0";
-const ORANGE = "#F06414";
-const TEAL = "#0E9C8C";
-const GOLD = "#E8A812";
+const INK = "#1D0B33";
+const PAPER = "#FFF6E9";
+const BLUE = "#00A8E0";
+const ORANGE = "#FF4D6D";
+const TEAL = "#12B981";
+const GOLD = "#F5A623";
 
 function pad3(n: number): string {
   return String(Math.max(0, Math.min(999, Math.round(n)))).padStart(3, "0");
@@ -48,9 +48,9 @@ export async function renderResultCard(data: ResultCardData): Promise<HTMLCanvas
 
   ctx.textAlign = "center";
   ctx.fillStyle = INK;
-  ctx.font = "900 92px Archivo, Inter, system-ui, sans-serif";
+  ctx.font = "900 92px Russo One, Chakra Petch, system-ui, sans-serif";
   ctx.fillText("PULSE TRIAD", W / 2, 168);
-  ctx.font = "700 34px Inter, system-ui, sans-serif";
+  ctx.font = "700 34px Chakra Petch, system-ui, sans-serif";
   ctx.fillText("90 SECONDS · THREE SKILLS · ONE GRADE", W / 2, 226);
 
   // Triad Ring: three arcs in the trial colors, grade in the middle.
@@ -71,13 +71,13 @@ export async function renderResultCard(data: ResultCardData): Promise<HTMLCanvas
     ctx.beginPath(); ctx.arc(cx, cy, r, start, start + span * Math.max(0.02, Math.min(1, frac))); ctx.stroke();
   });
   ctx.fillStyle = GOLD;
-  ctx.font = "900 190px Archivo, Inter, system-ui, sans-serif";
+  ctx.font = "900 190px Russo One, Chakra Petch, system-ui, sans-serif";
   ctx.fillText(data.grade, cx, cy + 68);
 
   ctx.fillStyle = INK;
-  ctx.font = "900 150px Archivo, Inter, system-ui, sans-serif";
+  ctx.font = "900 150px Russo One, Chakra Petch, system-ui, sans-serif";
   ctx.fillText(pad3(data.composite), W / 2, 905);
-  ctx.font = "800 44px Inter, system-ui, sans-serif";
+  ctx.font = "800 44px Chakra Petch, system-ui, sans-serif";
   ctx.fillText(data.title.toUpperCase(), W / 2, 968);
 
   // Per-trial breakdown.
@@ -86,17 +86,17 @@ export async function renderResultCard(data: ResultCardData): Promise<HTMLCanvas
     ["REACT", data.react, ORANGE],
     ["TRACK", data.track, TEAL],
   ];
-  ctx.font = "800 40px Inter, system-ui, sans-serif";
+  ctx.font = "800 40px Chakra Petch, system-ui, sans-serif";
   rows.forEach(([name, score, color], i) => {
     const x = W / 2 + (i - 1) * 300;
     ctx.fillStyle = color;
     ctx.fillText(name, x, 1058);
     ctx.fillStyle = INK;
-    ctx.font = "900 64px Archivo, Inter, system-ui, sans-serif";
+    ctx.font = "900 64px Russo One, Chakra Petch, system-ui, sans-serif";
     ctx.fillText(pad3(score), x, 1130);
-    ctx.font = "800 34px Inter, system-ui, sans-serif";
+    ctx.font = "800 34px Chakra Petch, system-ui, sans-serif";
     ctx.fillText(`GRADE ${gradeForScore(score)}`, x, 1178);
-    ctx.font = "800 40px Inter, system-ui, sans-serif";
+    ctx.font = "800 40px Chakra Petch, system-ui, sans-serif";
   });
 
   // QR to the challenge link, bottom-left; date + URL bottom-right.
@@ -111,9 +111,9 @@ export async function renderResultCard(data: ResultCardData): Promise<HTMLCanvas
   ctx.drawImage(qrCanvas, 80, H - 228, 168, 168);
   ctx.textAlign = "left";
   ctx.fillStyle = INK;
-  ctx.font = "800 36px Inter, system-ui, sans-serif";
+  ctx.font = "800 36px Chakra Petch, system-ui, sans-serif";
   ctx.fillText(data.urlLabel ?? "Scan to play", 292, H - 168);
-  ctx.font = "600 30px Inter, system-ui, sans-serif";
+  ctx.font = "600 30px Chakra Petch, system-ui, sans-serif";
   ctx.fillText("ajengayukusu.github.io/pulse-triad", 292, H - 118);
   ctx.fillText(
     data.date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
