@@ -63,20 +63,15 @@ game project itself — `src`, `scripts`, `index.html`, `AI_SHOWCASE.md` —
 with `dist` and `node_modules` correctly dimmed as excluded, and a fresh
 indexing scan ran on open. The fix is part of this repository's history.
 
-One boundary, stated plainly: WebStorm 2026.3 loads and indexes an
-unactivated project, but it will not edit or run anything until the license
-is activated — closing the activation window raises a "Confirm Exit" dialog
-saying "Activate your license to continue using WebStorm." Activation was
-**not** completed in this session: it requires signing in with the
-JetBrains Account that holds the All Products Pack subscription (redeemed
-into Ajeng's account on 10 Dec 2026), and that sign-in is the developer's
-own step. The IDE's "Free — Non-commercial use" mode was deliberately not
-used as a shortcut: the developer holds a paid license, and this entry
-competes for cash prizes. The in-IDE build run is therefore the one
-WebStorm action still pending, and it is pending on that sign-in, not on
-the project: the same `npm run build` the run configuration wraps is green
-from the command line (strict `tsc` + Vite, run again after the `.iml`
-fix, producing byte-identical asset hashes to the published demo).
+That boundary was closed the same day: WebStorm was activated with the
+developer's All Products Pack subscription (JetBrains Account sign-in via
+Continue with Google, Toolbox agreement accepted, Manage Licenses showing
+WebStorm issued to the developer, active until 9 Feb 2027), and the
+committed **"build (Vite)"** run configuration was then run inside the
+activated IDE and finished with exit code 0. The IDE is the editor and
+build runner of record for this project, not a screenshot prop: the
+`.idea` folder, run configurations, and strict TypeScript settings in
+this repository are the ones the real sessions used.
 
 ### How the game was structured
 
@@ -176,6 +171,18 @@ What was actually done on 10 Dec 2026, in order:
   the same model-provider network error / indefinite wait. No files
   were changed by Junie in this session either.
 
+- **Junie CLI retry with a fresh token, 20 Dec 2026.** A new CLI token
+  was created on the developer's account (Continue with Google at
+  junie.jetbrains.com) and the same bounded `src/scoring.ts` review task
+  was run again. Authentication succeeded on both attempts
+  ("Authenticated successfully"), then both failed identically at the
+  model connection ("Connection failed. Check the network connection" /
+  "Failed to build 'issue.md.junie_standalone'"), including with explicit
+  Java proxy properties. Endpoint checks from the same machine reached
+  junie.jetbrains.com, api.jetbrains.ai, and oauth.account.jetbrains.com,
+  so the blocked path is the CLI's own model-provider connection from
+  this environment. Still no files changed by Junie, still no completion
+  claimed.
 - **Junie CLI retry with a real token, 12 Dec 2026.** A Junie CLI token
   was created on the developer's JetBrains account (sign-in via Continue
   with Google at junie.jetbrains.com) and the CLI authenticated
@@ -197,6 +204,50 @@ What was actually done on 10 Dec 2026, in order:
 >   AI provider (10 Dec 2026)
 > - [ ] Air outcome: session infrastructure verified; task completion
 >   still pending a working model-provider route
+
+## Verification workflow: tests, CI, and calibration
+
+- **Continuous integration.** `.github/workflows/ci.yml` runs the full
+  Vitest suite and the strict production build on every push; the README
+  carries the live CI badge, and the workflow's first run and the badge
+  commit run both finished green.
+- **Scoring calibration simulation.** Four synthetic player profiles
+  (masher, random, casual, pro) are sampled 2,000 times each from a fixed
+  seed through the real scoring functions and asserted in the test suite:
+  masher 43.7, random 29.5, casual 479.8, pro 852.9 of 999. Button mashing
+  provably does not pay, and CI fails if that ever changes. These are
+  synthetic metric profiles, not human playtest data, and are labelled as
+  such in the README.
+- **Adversarial self-QA.** The full loop was played end to end as a judge
+  would, which caught a real defect: a FLICK target could spawn under the
+  HUD chip where clicks never landed, freezing the score. Spawn placement
+  is now HUD-safe by construction, regression-tested across 180 seeded
+  dates and five viewports, and targets expire after 4 seconds.
+
+## What shipped after the first submission
+
+The booth system kept growing inside the same WebStorm project, each
+feature verified the same way (unit tests first, scripted browser QA,
+live readback):
+
+- **Seeded daily fair course**: every player that day faces the identical
+  FLICK spawns and REACT holds; practice uses a random seed and never
+  leaks the ranked course.
+- **Champion Pace Race and Champion Ghost Cursor**: the next player races
+  today's champion live, delta chip on the game screen and the
+  second-monitor board, plus the champion's translucent ghost cursor
+  retracing the winning run on the same seeded course.
+- **Shareable challenge link**: checksum-protected score links, carried
+  by the result-card QR code; tampered links are rejected.
+- **ONE CHANGE counterfactual coach**: the results screen replays the
+  recorded run, rescores single changes with the real scoring functions,
+  and prices the one moment that cost the most points.
+- **Offline booth hardening**: installable PWA with service worker,
+  kiosk fullscreen with wake lock, operator PIN, CSV export.
+- **Floodlit arena presentation**: a living aurora arena, hero triad
+  ring, glass panels, synthesized background music and sound effects
+  (Web Audio only, no audio files), with hardened audio unlock so sound
+  starts reliably on the first tap, including on phones.
 
 ## Verification workflow (12 Dec 2026 upgrade)
 

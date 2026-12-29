@@ -12,7 +12,7 @@ A 90-second booth mini game for the Cloud9 x JetBrains: Sky's The Limit Hackatho
 
 Ninety seconds. Three skills. One grade. Pulse Triad tests the three skills every FPS player actually uses — flick aim, reaction, and tracking — in three 30-second trials, then hands the player a graded skill profile and a spot on a local, offline leaderboard.
 
-Built with JetBrains WebStorm (the `.idea` project folder is committed), TypeScript, HTML5 Canvas and Vite. All sound is synthesized live with the Web Audio API — there are no audio files.
+Built with JetBrains WebStorm (the `.idea` project folder is committed), TypeScript, HTML5 Canvas and Vite. The floodlit arena presentation (living aurora, hero triad ring, glass panels) is pure CSS and Canvas. All sound, background music included, is synthesized live with the Web Audio API and starts on the first tap; there are no audio files.
 
 ## Run it
 
