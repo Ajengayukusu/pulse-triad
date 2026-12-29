@@ -196,3 +196,133 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
   #breakdown{flex-wrap:wrap}.break-cell{flex:1 1 30%}
   .results-card{padding:16px}
 }
+
+/* ===== WOW arena layer: living aurora, perspective grid, particles,
+   hero triad ring, glass premium. Text stays clean, one CTA. ===== */
+body{background:#0B0418}
+#app::before{content:"";position:absolute;inset:-20%;z-index:0;pointer-events:none;
+  background:
+   radial-gradient(42% 34% at 18% 22%,rgba(124,58,237,.55),transparent 70%),
+   radial-gradient(38% 32% at 84% 18%,rgba(0,194,255,.42),transparent 70%),
+   radial-gradient(40% 36% at 78% 84%,rgba(255,77,109,.38),transparent 70%),
+   radial-gradient(34% 30% at 14% 88%,rgba(47,230,167,.30),transparent 70%),
+   radial-gradient(120% 90% at 50% -10%,#2A1454 0%,#150826 58%,#0B0418 100%);
+  animation:auroraDrift 18s ease-in-out infinite alternate}
+@keyframes auroraDrift{from{transform:translate3d(-2%,-1%,0) scale(1)}to{transform:translate3d(2%,2%,0) scale(1.06)}}
+#app::after{content:"";position:absolute;left:-25%;right:-25%;bottom:-6%;height:46%;z-index:0;pointer-events:none;
+  background:
+   repeating-linear-gradient(90deg,rgba(0,194,255,.20) 0 1px,transparent 1px 72px),
+   repeating-linear-gradient(0deg,rgba(200,245,66,.16) 0 1px,transparent 1px 44px);
+  transform:perspective(520px) rotateX(62deg);transform-origin:bottom;
+  -webkit-mask-image:linear-gradient(to top,rgba(0,0,0,.9),transparent 88%);
+  mask-image:linear-gradient(to top,rgba(0,0,0,.9),transparent 88%);
+  animation:gridRun 3.2s linear infinite}
+@keyframes gridRun{from{background-position:0 0,0 0}to{background-position:0 0,0 44px}}
+#arena{z-index:1}
+#rail{z-index:7;background:linear-gradient(180deg,rgba(11,4,24,.72),transparent);border-bottom:none}
+#triadRing{filter:drop-shadow(0 0 10px rgba(0,194,255,.65));animation:ringSpin 14s linear infinite}
+@keyframes ringSpin{to{transform:rotate(360deg)}}
+.brand-name{text-shadow:0 0 18px rgba(200,245,66,.45)}
+#liveScore{text-shadow:0 0 22px rgba(200,245,66,.75)}
+#timebar{box-shadow:0 0 14px currentColor}
+#muteBtn{background:rgba(34,16,64,.72);backdrop-filter:blur(10px);color:var(--cream);
+  border:1px solid rgba(200,245,66,.55);padding:9px 16px;font-size:12px;
+  box-shadow:0 0 16px rgba(200,245,66,.22)}
+@media(hover:hover){#muteBtn:hover{transform:translateY(-1px);box-shadow:0 0 24px rgba(200,245,66,.45);color:#fff}}
+.chip{background:rgba(24,10,48,.62);backdrop-filter:blur(14px);border:1px solid rgba(201,184,232,.35);
+  box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.14)}
+#chipFlick{box-shadow:0 0 18px rgba(0,194,255,.28)} #chipReact{box-shadow:0 0 18px rgba(255,77,109,.28)}
+#chipTrack{box-shadow:0 0 18px rgba(47,230,167,.28)}
+.overlay{z-index:6}
+#attract{justify-content:center}
+#attract>*{animation:riseIn .8s var(--ease) both}
+#attract>*:nth-child(2){animation-delay:.08s}#attract>*:nth-child(3){animation-delay:.16s}
+#attract>*:nth-child(4){animation-delay:.24s}#attract>*:nth-child(7){animation-delay:.34s}
+#attract>*:nth-child(8){animation-delay:.44s}#attract>*:nth-child(9){animation-delay:.54s}
+@keyframes riseIn{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+#attract h1{position:relative;font-size:clamp(64px,13vw,156px);
+  background:linear-gradient(100deg,#fff 18%,#BDEFFF 38%,#FFC7D4 58%,#C9FFE9 78%,#fff 96%);
+  background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 6px 34px rgba(124,58,237,.65));animation:riseIn .8s var(--ease) both,shineSweep 6s ease-in-out infinite}
+@keyframes shineSweep{0%,100%{background-position:0% 0}50%{background-position:100% 0}}
+#attract h1::before{content:"";position:absolute;left:50%;top:50%;width:min(74vmin,620px);height:min(74vmin,620px);
+  transform:translate(-50%,-54%);border-radius:50%;z-index:-1;pointer-events:none;
+  background:conic-gradient(from 0deg,transparent 0 8%,rgba(0,194,255,.9) 12%,transparent 22% 38%,rgba(255,77,109,.9) 42%,transparent 52% 68%,rgba(47,230,167,.9) 72%,transparent 82% 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 15px),#000 calc(100% - 14px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 15px),#000 calc(100% - 14px));
+  filter:drop-shadow(0 0 22px rgba(124,58,237,.8));animation:heroRing 16s linear infinite}
+@keyframes heroRing{from{transform:translate(-50%,-54%) rotate(0)}to{transform:translate(-50%,-54%) rotate(360deg)}}
+#attract h1::after{height:10px;box-shadow:0 0 22px rgba(0,194,255,.65),0 0 34px rgba(255,77,109,.4)}
+.tagline{font-size:clamp(19px,2.8vw,30px);text-shadow:0 2px 18px rgba(0,0,0,.55)}
+.trials-line{font-size:14px;color:#fff;letter-spacing:.5em;text-shadow:0 0 16px rgba(0,194,255,.8)}
+.course-line{color:#E7DCFF}
+.champion-line,.challenge-banner{background:rgba(24,10,48,.66);backdrop-filter:blur(14px);
+  border:1px solid rgba(255,197,61,.6);border-radius:99px;padding:9px 20px;box-shadow:0 0 24px rgba(255,197,61,.3)}
+#startBtn{position:relative;font-family:var(--display);font-size:clamp(20px,3vw,30px);letter-spacing:.08em;
+  color:#160A2E;background:linear-gradient(100deg,#C8F542,#7CF29A 55%,#2FE6A7);border:none;border-radius:99px;
+  padding:20px 58px;margin-top:30px;box-shadow:0 14px 44px rgba(200,245,66,.45),0 0 0 1px rgba(255,255,255,.35) inset;
+  animation:riseIn .8s var(--ease) .34s both,ctaPulse 2.2s ease-in-out 1.2s infinite;transition:transform .18s var(--ease)}
+@keyframes ctaPulse{0%,100%{box-shadow:0 14px 44px rgba(200,245,66,.45)}50%{box-shadow:0 14px 64px rgba(200,245,66,.8)}}
+@media(hover:hover){#startBtn:hover{transform:translateY(-3px) scale(1.03)}}
+#startBtn:active{transform:scale(.97)}
+.attract-entries{display:flex;gap:14px;margin-top:18px}
+#practiceBtn,#settingsBtn{background:rgba(24,10,48,.62);backdrop-filter:blur(14px);color:#fff;
+  border:1px solid rgba(201,184,232,.5);border-radius:99px;padding:13px 30px;font-weight:700;letter-spacing:.14em;
+  transition:transform .18s var(--ease),box-shadow .18s var(--ease)}
+@media(hover:hover){#practiceBtn:hover,#settingsBtn:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(124,58,237,.55)}}
+#top3{margin-top:22px;background:rgba(18,7,38,.58);backdrop-filter:blur(16px);
+  border:1px solid rgba(201,184,232,.32);border-radius:20px;padding:14px 26px;
+  box-shadow:0 18px 44px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.13)}
+#top3:empty{display:none}
+#countNum{font-family:var(--display);font-size:clamp(110px,24vw,240px);color:#fff;
+  text-shadow:0 0 40px rgba(0,194,255,.9),0 0 90px rgba(124,58,237,.8);animation:countPop .9s var(--ease) both}
+@keyframes countPop{from{opacity:0;transform:scale(1.5)}to{opacity:1;transform:scale(1)}}
+#countTrial{font-family:var(--display);letter-spacing:.3em;font-size:clamp(16px,2.6vw,26px);color:var(--accent);
+  text-shadow:0 0 20px rgba(200,245,66,.7)}
+.stamp{font-family:var(--display);font-size:clamp(84px,18vw,180px);color:#fff;
+  text-shadow:0 0 44px rgba(255,77,109,.85),0 0 90px rgba(124,58,237,.7);animation:countPop .6s var(--ease) both}
+#interLabel,#interNext{font-family:var(--display);letter-spacing:.26em}
+.results-card,.panel{background:linear-gradient(160deg,rgba(46,22,86,.78),rgba(18,7,38,.86));
+  backdrop-filter:blur(22px);border:1px solid rgba(201,184,232,.4);border-radius:28px;color:#fff;
+  box-shadow:0 30px 80px rgba(0,0,0,.55),0 0 60px rgba(124,58,237,.35),inset 0 1px 0 rgba(255,255,255,.16);
+  animation:riseIn .7s var(--ease) both}
+.final-grade-ring{background:conic-gradient(from 210deg,var(--flick),var(--react),var(--track),var(--flick));
+  box-shadow:0 0 44px rgba(124,58,237,.75)}
+#finalScore{color:var(--accent);text-shadow:0 0 30px rgba(200,245,66,.7)}
+.break-cell{background:rgba(255,255,255,.07);border:1px solid rgba(201,184,232,.3);backdrop-filter:blur(10px)}
+.break-cell:nth-child(1){box-shadow:0 0 22px rgba(0,194,255,.35)}
+.break-cell:nth-child(2){box-shadow:0 0 22px rgba(255,77,109,.35)}
+.break-cell:nth-child(3){box-shadow:0 0 22px rgba(47,230,167,.35)}
+#coachLine{background:rgba(200,245,66,.14);border:1px solid rgba(200,245,66,.55);border-radius:16px;padding:12px 18px}
+.practice-choice{box-shadow:0 14px 36px rgba(0,0,0,.4);transition:transform .18s var(--ease)}
+@media(hover:hover){.practice-choice:hover{transform:translateY(-3px) scale(1.03)}}
+#displayRoot{background:#0B0418;overflow:hidden}
+#displayRoot::before{content:"";position:absolute;inset:-20%;pointer-events:none;
+  background:radial-gradient(40% 34% at 16% 18%,rgba(124,58,237,.55),transparent 70%),
+   radial-gradient(38% 32% at 86% 16%,rgba(0,194,255,.42),transparent 70%),
+   radial-gradient(40% 36% at 80% 88%,rgba(255,77,109,.38),transparent 70%),
+   radial-gradient(120% 90% at 50% -10%,#2A1454 0%,#150826 60%,#0B0418 100%);
+  animation:auroraDrift 18s ease-in-out infinite alternate}
+#displayRoot>*{position:relative;z-index:1}
+.display-title{background:linear-gradient(100deg,#fff,#BDEFFF 45%,#FFC7D4 75%,#fff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 26px rgba(124,58,237,.65))}
+.display-row{background:rgba(24,10,48,.62);backdrop-filter:blur(16px);
+  border:1px solid rgba(201,184,232,.35);box-shadow:0 16px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12)}
+.display-row:first-child{border-color:rgba(255,197,61,.75);box-shadow:0 0 36px rgba(255,197,61,.35)}
+.display-row .d-score{text-shadow:0 0 24px rgba(200,245,66,.7)}
+#nowPlaying{box-shadow:0 0 40px rgba(200,245,66,.55)}
+@media(max-width:640px){
+  #attract h1{font-size:clamp(56px,17vw,84px)}
+  #attract h1::before{width:92vmin;height:92vmin}
+  #startBtn{padding:17px 40px}
+  .trials-line{letter-spacing:.32em}
+  #top3{padding:11px 18px;max-width:92vw}
+}
+#attract::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.8;
+  background-image:radial-gradient(2px 2px at 12% 28%,#BDEFFF,transparent),radial-gradient(2px 2px at 26% 72%,#FFC7D4,transparent),
+   radial-gradient(3px 3px at 82% 24%,#C9FFE9,transparent),radial-gradient(2px 2px at 70% 80%,#FFF3C4,transparent),
+   radial-gradient(2px 2px at 44% 14%,#fff,transparent),radial-gradient(2px 2px at 58% 88%,#BDEFFF,transparent),
+   radial-gradient(3px 3px at 92% 58%,#FFC7D4,transparent),radial-gradient(2px 2px at 6% 60%,#C9FFE9,transparent);
+  animation:particleFloat 7s ease-in-out infinite alternate}
+@keyframes particleFloat{from{transform:translateY(8px)}to{transform:translateY(-14px)}}

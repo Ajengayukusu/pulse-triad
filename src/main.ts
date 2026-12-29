@@ -86,7 +86,12 @@ function setMuted(m: boolean): void {
   settings = { ...settings, soundOn: !m }; saveSettings(settings);
   applySettings();
 }
-$("muteBtn").addEventListener("click", (e) => { e.stopPropagation(); setMuted(!muted); });
+$("muteBtn").addEventListener("click", (e) => { e.stopPropagation(); synth.unlock(); setMuted(!muted); if (!muted) { synth.startMusic(); synth.click(); } });
+// First gesture anywhere unlocks audio and starts the music loop.
+// Capture phase: buttons that stopPropagation still count as gestures.
+window.addEventListener("pointerdown", () => { synth.unlock(); if (!muted) synth.startMusic(); }, { capture: true });
+window.addEventListener("keydown", () => { synth.unlock(); if (!muted) synth.startMusic(); }, { capture: true });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") synth.unlock(); });
 synth.setMuted(muted);
 try {
   window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => applySettings());
@@ -675,7 +680,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (state === "FLICK") flickClick();
   else if (state === "REACT") reactClick();
 });
-$("startBtn").addEventListener("click", (e) => { e.stopPropagation(); markActivity(); if (state === "ATTRACT") startSession(); });
+$("startBtn").addEventListener("click", (e) => { e.stopPropagation(); markActivity(); synth.click(); if (state === "ATTRACT") startSession(); });
 $("saveBtn").addEventListener("click", () => { markActivity(); saveScore(); });
 $("skipBtn").addEventListener("click", () => { if (state === "RESULTS") resetSession(); });
 $("doneBtn").addEventListener("click", () => { if (state === "RESULTS") resetSession(); });
@@ -743,7 +748,7 @@ $("settingsClose").addEventListener("click", () => { $("settingsOverlay").classL
 $("reducedMotionBtn").addEventListener("click", () => {
   settings = { ...settings, reducedMotion: !reducedMotion }; saveSettings(settings); applySettings();
 });
-$("soundSettingBtn").addEventListener("click", () => setMuted(!muted));
+$("soundSettingBtn").addEventListener("click", () => { synth.unlock(); setMuted(!muted); if (!muted) { synth.startMusic(); synth.click(); } });
 // Operator
 $("opCloseBtn").addEventListener("click", () => closeOperator());
 $("opClearBtn").addEventListener("click", () => {
