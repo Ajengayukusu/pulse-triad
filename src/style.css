@@ -355,3 +355,10 @@ body[data-state="ATTRACT"] #arena{opacity:.5}
   mask:radial-gradient(farthest-side,transparent calc(100% - 16px),#000 calc(100% - 15px));
   filter:drop-shadow(0 0 26px rgba(124,58,237,.8));animation:heroRingPlain 16s linear infinite}
 @keyframes heroRingPlain{to{transform:rotate(360deg)}}
+
+/* Contrast fix 31 Dec: champion banner, board highlight, grade badge */
+.champion-line{color:var(--gold)}
+.challenge-banner{color:#fff}
+#finalGrade{color:var(--ink)}
+#boardMini tr.board-highlight{background:rgba(200,245,66,.92);color:var(--ink);font-weight:700}
+#boardMini tr.board-highlight td{border-bottom-color:rgba(29,11,51,.25)}

@@ -171,6 +171,16 @@ What was actually done on 10 Dec 2026, in order:
   the same model-provider network error / indefinite wait. No files
   were changed by Junie in this session either.
 
+- **Junie CLI retry with a real token, 12 Dec 2026.** A Junie CLI token
+  was created on the developer's JetBrains account (sign-in via Continue
+  with Google at junie.jetbrains.com) and the CLI authenticated
+  successfully ("Authenticated successfully") — so account, license, and
+  CLI authorization are all verified working. The task run then failed
+  with *"Connection failed. Check the network connection"* /
+  *"Failed to build 'issue.md.junie_standalone'"*, twice, including once
+  with explicit Java proxy system properties set. The conclusion is
+  unchanged: the model-provider route from this VM remains blocked, and
+  no Junie task has completed.
 - **Junie CLI retry with a fresh token, 20 Dec 2026.** A new CLI token
   was created on the developer's account (Continue with Google at
   junie.jetbrains.com) and the same bounded `src/scoring.ts` review task
@@ -183,16 +193,6 @@ What was actually done on 10 Dec 2026, in order:
   so the blocked path is the CLI's own model-provider connection from
   this environment. Still no files changed by Junie, still no completion
   claimed.
-- **Junie CLI retry with a real token, 12 Dec 2026.** A Junie CLI token
-  was created on the developer's JetBrains account (sign-in via Continue
-  with Google at junie.jetbrains.com) and the CLI authenticated
-  successfully ("Authenticated successfully") — so account, license, and
-  CLI authorization are all verified working. The task run then failed
-  with *"Connection failed. Check the network connection"* /
-  *"Failed to build 'issue.md.junie_standalone'"*, twice, including once
-  with explicit Java proxy system properties set. The conclusion is
-  unchanged: the model-provider route from this VM remains blocked, and
-  no Junie task has completed.
 
 > Session log (to be filled from a completed session, then this marker
 > comes off):

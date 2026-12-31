@@ -70,7 +70,7 @@ FLICK targets also expire: a target not hit within 4 seconds is replaced (the go
 
 ## Offline booth (PWA), kiosk mode
 
-Production builds register a service worker (`public/sw.js`, scoped to the app base URL) with a web app manifest and 192/512 icons, so the game can be installed and, after the first successful load, runs fully offline: navigations are network-first with a cached-page fallback, same-origin assets are cache-first, and old cache versions are cleaned up on update. Honest limits: the very first load still needs network, and the Google Fonts stylesheet is cross-origin and not cached, so offline the game falls back to system fonts (gameplay identical). The operator view's **KIOSK MODE** button requests fullscreen plus a screen wake lock (both feature-detected; toggling off, or leaving fullscreen, releases the wake lock), and the leaderboard display has its own fullscreen button.
+Production builds register a service worker (`public/sw.js`, scoped to the app base URL) with a web app manifest and 192/512 icons, so the game can be installed and, after the first successful load, runs fully offline: navigations are network-first with a cached-page fallback, same-origin assets are cache-first, and old cache versions are cleaned up on update. Honest limit: the very first load still needs network. Fonts are self-hosted in `public/fonts` (Russo One and Chakra Petch) and cached same-origin by the service worker, so offline typography is identical. The operator view's **KIOSK MODE** button requests fullscreen plus a screen wake lock (both feature-detected; toggling off, or leaving fullscreen, releases the wake lock), and the leaderboard display has its own fullscreen button.
 
 ## Tests
 
@@ -93,7 +93,7 @@ Testing aid: appending `?debug=1` to the URL shortens every timed segment (count
 1. **Attract** — the game plays itself with a ghost cursor. One click starts.
 2. **Countdown** — 3 seconds.
 3. **FLICK (30 s)** — click circular targets as they spawn. Targets shrink from 64 px to 44 px across the trial; in the final quarter, two targets are live at once. A target not hit within 4 seconds expires and is replaced (watch the gold ring drain), and targets never spawn under the HUD rails.
-4. **REACT (30 s)** — wait during the hold state, click the orange ringed diamond the instant it appears. Clicking early, or clicking a striped decoy square, is a fault. Reaction is timed from the rendered signal frame; reactions under 80 ms count as faults.
+4. **REACT (30 s)** — wait during the hold state, click the pink ringed diamond the instant it appears. Clicking early, or clicking a striped decoy square, is a fault. Reaction is timed from the rendered signal frame; reactions under 80 ms count as faults.
 5. **TRACK (30 s)** — keep the cursor inside the moving double-ring orb. No clicking.
 6. **Results** — per-trial scores, grades, a weakest-skill verdict, the ONE CHANGE counterfactual coach line (above), and an optional 3-letter initials entry (skippable) that saves the score to today's local leaderboard. **RUN IT BACK** starts a new session; **DONE** returns to attract with a full clean reset.
 

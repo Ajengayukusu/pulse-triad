@@ -628,7 +628,7 @@ function renderTop3(): void {
 }
 function renderBoardMini(highlightSession: string | null): void {
   const board = loadBoard();
-  $("boardMini").innerHTML = board.length ? `<strong>Today's Board</strong><table>${board.map((e) => `<tr${e.sessionId === highlightSession ? ' style="background:#FFF0B8;font-weight:700"' : ""}><td>${e.initials}</td><td>${String(e.composite).padStart(3, "0")}</td><td>${e.grade}</td></tr>`).join("")}</table>` : "";
+  $("boardMini").innerHTML = board.length ? `<strong>Today's Board</strong><table>${board.map((e) => `<tr${e.sessionId === highlightSession ? ' class="board-highlight"' : ""}><td>${e.initials}</td><td>${String(e.composite).padStart(3, "0")}</td><td>${e.grade}</td></tr>`).join("")}</table>` : "";
 }
 function saveScore(): void {
   if (savedThisSession || state !== "RESULTS" || !persistsScores(sessionMode)) return;
