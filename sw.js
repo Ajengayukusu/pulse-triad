@@ -8,8 +8,9 @@
 //   cached at runtime, so after the first successful load the whole game
 //   runs offline. Hashed asset names make cache-first safe: a new build
 //   references new URLs.
-// - Cross-origin requests (Google Fonts) are left to the network; offline,
-//   the game falls back to system fonts and plays identically.
+// - Fonts are self-hosted same-origin (fonts/ Russo One + Chakra Petch)
+//   and cached like other same-origin assets, so offline typography is
+//   identical. Any cross-origin request is left to the network.
 // - Caches are versioned; old versions are deleted on activate. Bump
 //   CACHE_VERSION when this file's strategy changes.
 //
@@ -25,6 +26,10 @@ const SHELL = [
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./fonts/RussoOne.ttf",
+  "./fonts/ChakraPetch-Regular.ttf",
+  "./fonts/ChakraPetch-SemiBold.ttf",
+  "./fonts/ChakraPetch-Bold.ttf",
 ];
 
 self.addEventListener("install", (event) => {
