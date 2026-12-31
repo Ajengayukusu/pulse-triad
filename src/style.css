@@ -326,3 +326,32 @@ body{background:#0B0418}
    radial-gradient(3px 3px at 92% 58%,#FFC7D4,transparent),radial-gradient(2px 2px at 6% 60%,#C9FFE9,transparent);
   animation:particleFloat 7s ease-in-out infinite alternate}
 @keyframes particleFloat{from{transform:translateY(8px)}to{transform:translateY(-14px)}}
+
+/* ===== Polish pass 31 Dec: clean attract HUD, contrast on dark glass,
+   display empty-state ring. One batched pass, then locked. ===== */
+body[data-state="ATTRACT"] #timebarWrap,
+body[data-state="ATTRACT"] #liveScore,
+body[data-state="ATTRACT"] #profileRail{opacity:0;visibility:hidden}
+#timebarWrap,#liveScore,#profileRail{transition:opacity .35s var(--ease),visibility .35s}
+body[data-state="ATTRACT"] #arena{opacity:.5}
+#arena{transition:opacity .5s var(--ease)}
+#attract{background:radial-gradient(58% 62% at 50% 52%,rgba(11,4,24,.55),transparent 78%)}
+.panel-sub{color:var(--muted)}
+#finalTitle,.break-cell .t,.break-cell .m,#saveRow label{color:var(--muted)}
+#boardMini td{border-bottom:1px solid rgba(201,184,232,.25)}
+.btn-ghost,#skipBtn,#doneBtn,#cardBtn,#challengeBtn{background:rgba(255,255,255,.06);
+  border:1px solid rgba(201,184,232,.5);color:var(--cream)}
+@media(hover:hover){.btn-ghost:hover,#skipBtn:hover,#doneBtn:hover,#cardBtn:hover,#challengeBtn:hover{
+  border-color:var(--accent);color:#fff}}
+.btn-ghost.confirm{background:var(--red);color:#fff;border-color:var(--red)}
+.btn-primary,#saveBtn{background:var(--accent);color:var(--ink)}
+.op-stats{background:rgba(255,255,255,.07);border:1px solid rgba(201,184,232,.3)}
+.op-pin-box{border-top:1px solid rgba(201,184,232,.25)}
+#rankLine{color:var(--flick)}
+.display-empty{margin:auto;display:flex;flex-direction:column;align-items:center;gap:26px;color:var(--cream)}
+.empty-ring{width:min(34vmin,300px);height:min(34vmin,300px);border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0 8%,var(--flick) 12%,transparent 22% 38%,var(--react) 42%,transparent 52% 68%,var(--track) 72%,transparent 82% 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 16px),#000 calc(100% - 15px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 16px),#000 calc(100% - 15px));
+  filter:drop-shadow(0 0 26px rgba(124,58,237,.8));animation:heroRingPlain 16s linear infinite}
+@keyframes heroRingPlain{to{transform:rotate(360deg)}}

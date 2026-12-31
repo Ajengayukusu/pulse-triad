@@ -199,6 +199,7 @@ function newTrack(): TrackState { return { onTime: 0, totalTime: 0, longestHold:
 
 function setState(next: State, dur = 0): void {
   state = next; stateStart = adjNow(); stateDur = dur;
+  document.body.dataset.state = next;
   updateRail();
 }
 function elapsedInState(now: number): number { return adjNow(now) - stateStart; }
@@ -259,7 +260,7 @@ function recordGhostSample(now: number): void {
 
 function updateRail(): void {
   const label = $("trialLabel");
-  const map: Record<State, string> = { ATTRACT: "ATTRACT", COUNTDOWN: "GET READY", FLICK: "TRIAL 1 — FLICK", INTER_FLICK: "FLICK DONE", REACT: "TRIAL 2 — REACT", INTER_REACT: "REACT DONE", TRACK: "TRIAL 3 — TRACK", RESULTS: "RESULTS", PRACTICE_RESULTS: "PRACTICE" };
+  const map: Record<State, string> = { ATTRACT: "", COUNTDOWN: "GET READY", FLICK: "TRIAL 1 — FLICK", INTER_FLICK: "FLICK DONE", REACT: "TRIAL 2 — REACT", INTER_REACT: "REACT DONE", TRACK: "TRIAL 3 — TRACK", RESULTS: "RESULTS", PRACTICE_RESULTS: "PRACTICE" };
   label.textContent = map[state];
   const live = liveCompositeEstimate();
   $("liveScore").textContent = String(Math.min(999, live)).padStart(3, "0");

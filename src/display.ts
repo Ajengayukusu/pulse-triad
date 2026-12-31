@@ -47,7 +47,7 @@ export function initDisplay(): void {
     renderYesterday();
     const entries = loadBoard().filter(verified);
     if (!entries.length) {
-      boardEl.innerHTML = `<div class="display-empty">No scores yet today.<br/>Be the first on the board.</div>`;
+      boardEl.innerHTML = `<div class="display-empty"><div class="empty-ring" aria-hidden="true"></div>No scores yet today.<br/>Be the first on the board.</div>`;
       return;
     }
     boardEl.innerHTML = entries.map((e, i) => `
